@@ -1,5 +1,5 @@
 /* Assets Manager UI — 그래프, 상세 패널, 드롭 영역, AI 작성 흐름, 가져오기, 기록과 되돌리기 (기획서 v3) */
-const APP_VERSION = "0.16.6"; // server.py의 APP_VERSION과 같아야 함
+const APP_VERSION = "0.16.7"; // server.py의 APP_VERSION과 같아야 함
 // Tauri 창(exe의 tauri.localhost, 개발 모드의 127.0.0.1:1430 개발 서버)이면 사이드카 8765,
 // 그 밖(서버가 UI를 직접 내주는 브라우저 모드, 어떤 포트든)은 같은 출처
 const API = window.__TAURI__ ? "http://127.0.0.1:8765" : "";
@@ -240,7 +240,7 @@ async function pushLibrary() {
 }
 
 /* ---------------------------------------------------------------- 상세 패널 */
-const emptyHtml = () => `<div class="empty"><p class="empty-title">노드를 선택하세요</p><p>규칙 노드(사각형)를 고르면 최종 규칙과 드롭 영역이 열립니다.<br>점선 원은 아직 등록되지 않은 파일입니다. 고르면 AI로 등록할 수 있습니다.<br>파일이나 zip을 이 창에 끌어다 놓으면 라이브러리에 추가됩니다.</p></div>`;
+const emptyHtml = () => `<div class="empty"><p class="empty-title">노드를 선택하세요</p><p>규칙 노드(사각형)를 고르면 최종 규칙과 드롭 영역이 열립니다.<br>새 규칙은 상단 콘솔에서 <code>am new principle|set &lt;id&gt; &lt;제목&gt;</code>으로 만듭니다. 명령 목록은 <code>am help</code>로 볼 수 있습니다.<br>점선 원은 아직 등록되지 않은 파일입니다. 고르면 AI로 등록할 수 있습니다.<br>파일이나 zip을 이 창에 끌어다 놓으면 라이브러리에 추가됩니다.</p></div>`;
 
 async function select(id, keepScroll) {
   if (!keepScroll && state.selected !== id) $("#detail").scrollTop = 0;
@@ -418,6 +418,7 @@ function dropHtml() {
       <span>⠿</span><div>여기를 잡고 AI 앱으로 끌어다 놓기<small id="handle-sub"></small></div>
     </div>
     <div class="row" id="pkg-actions"></div>
+    <p class="muted">프롬프트 전문은 상단의 고급을 켜면 볼 수 있습니다.</p>
     <div id="pkg-log"></div>
     <div class="adv">
       <label class="toggle" style="margin-top:12px"><input type="checkbox" id="opt-all" ${state.opts.all ? "checked" : ""}> 덜어낼 때 세 앱 모두 같은 기준(가장 작은 한도) 적용</label>
