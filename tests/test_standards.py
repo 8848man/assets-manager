@@ -103,6 +103,29 @@ class StandardsTests(unittest.TestCase):
             self.assertEqual(f.read(), "keep this package")
         self.assertFalse(os.path.exists(os.path.join(self.d, "_defaults")))
 
+    def test_lookup_returns_linked_skill_and_lock_blocks_edits(self):
+        skills.attach(Library(self.d), "pdf-tools", "blog")
+        lib = Library(self.d)
+        found = standards.lookup(lib, "네이버 블로그 글")
+        self.assertEqual(found["skills"][0]["id"], "pdf-tools")
+        self.assertEqual(found["skills"][0]["used_by"], ["blog"])
+        with self.assertRaisesRegex(ValueError, "사람만"):
+            skills.set_lock(lib, "pdf-tools", True, "core skill", "cli")
+        skills.set_lock(lib, "pdf-tools", True, "core skill", "user")
+        with self.assertRaisesRegex(ValueError, "잠긴 스킬"):
+            skills.attach(Library(self.d), "pdf-tools", "blog", detach=True)
+        skills.set_lock(Library(self.d), "pdf-tools", False, "", "user")
+        skills.attach(Library(self.d), "pdf-tools", "blog", detach=True)
+
+    def test_changed_skill_fingerprint_stops_standard(self):
+        skills.attach(Library(self.d), "pdf-tools", "blog")
+        skills.set_lock(Library(self.d), "pdf-tools", True, "core skill", "user")
+        with open(os.path.join(self.d, "skills", "pdf-tools", "SKILL.md"), "a", encoding="utf-8") as stream:
+            stream.write("unexpected edit\n")
+        result = standards.lookup(Library(self.d), "네이버 블로그 글")
+        self.assertIn("등록된 원본 지문과 다릅니다", result["skills"][0]["warnings"])
+        self.assertFalse(standards.standard(Library(self.d), "네이버 블로그 글")["found"])
+
     def test_import_installed_skill_disables_original(self):
         src = write(self.home, ".claude/skills/tone-guide/SKILL.md", "---\nname: tone-guide\ndescription: 말투 지침\n---\n존댓말\n")
         write(self.home, ".claude/skills/tone-guide/examples.md", "예시\n")

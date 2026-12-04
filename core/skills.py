@@ -230,11 +230,16 @@ def caller_apply(root: str, item: str, action: str) -> dict:
 DISABLED = "SKILL.md.disabled-by-assets-manager"
 
 
-def import_skill(lib: Library, src_dir: str, attach_to: str | None = None, disable_original: bool = True) -> dict:
+def import_skill(lib: Library, src_dir: str, attach_to: str | None = None, disable_original: bool = True,
+                 expected_fingerprint: str | None = None, strict: bool = False,
+                 registration: dict | None = None) -> dict:
     """설치된 스킬 폴더를 skills/<이름>/로 통째로 복사한다. 원하면 원래 스킬을 꺼서 지침이 두 번 들어가지 않게 한다."""
     import store
     import folder_requests as freq
+    import skill_catalog
     src_dir = os.path.abspath(src_dir)
+    if expected_fingerprint and skill_catalog.fingerprint(src_dir) != expected_fingerprint:
+        raise ValueError("미리보기 후 스킬 초안이 바뀌었습니다")
     sk = os.path.join(src_dir, "SKILL.md")
     if not os.path.isfile(sk):
         raise FileNotFoundError(f"SKILL.md가 없습니다: {src_dir}")
@@ -244,9 +249,13 @@ def import_skill(lib: Library, src_dir: str, attach_to: str | None = None, disab
     base = skill_name(str((fm or {}).get("name") or os.path.basename(src_dir)))
     name, i = base, 2
     while os.path.exists(os.path.join(lib.root, "skills", name)):
+        if strict:
+            raise ValueError(f"스킬 id가 이미 있습니다: {name}")
         name, i = f"{base}-{i}", i + 1
     dest = os.path.join(lib.root, "skills", name)
     store.backup_sync(lib)
+    if expected_fingerprint and skill_catalog.fingerprint(src_dir) != expected_fingerprint:
+        raise ValueError("복사 직전 스킬 초안이 바뀌었습니다")
     shutil.copytree(src_dir, dest, ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules", DISABLED))
     with open(sk, "rb") as f:
         sha = _sha(f.read())
@@ -256,8 +265,11 @@ def import_skill(lib: Library, src_dir: str, attach_to: str | None = None, disab
         os.replace(sk, os.path.join(src_dir, DISABLED))  # 폴더는 그대로, 도구가 읽는 SKILL.md만 이름을 바꾼다
         disabled = True
     with open(os.path.join(dest, ".assets-manager.yaml"), "w", encoding="utf-8") as f:
-        yaml.safe_dump({"origin": src_dir, "imported": time.strftime("%Y-%m-%dT%H:%M:%S"), "origin_sha": sha,
-                        "disabled_original": disabled}, f, allow_unicode=True, sort_keys=False)
+        meta = {"origin": src_dir, "imported": time.strftime("%Y-%m-%dT%H:%M:%S"), "origin_sha": sha,
+                "disabled_original": disabled, "source": "내부 초안" if strict else "수동 등록",
+                "fingerprint": skill_catalog.fingerprint(dest)}
+        meta.update({k: v for k, v in (registration or {}).items() if v and k in ("source", "commit", "license", "source_link")})
+        yaml.safe_dump(meta, f, allow_unicode=True, sort_keys=False)
     lib2 = Library(lib.root)
     nid = next(n["id"] for n in lib2.nodes.values() if n.get("type") == "skill" and n.get("dir") == f"skills/{name}")
     if attach_to:
@@ -265,11 +277,46 @@ def import_skill(lib: Library, src_dir: str, attach_to: str | None = None, disab
     return {"id": nid, "path": f"skills/{name}", "disabled_original": disabled, "origin": src_dir}
 
 
+def assert_unlocked(lib: Library, skill_id: str) -> None:
+    """Refuse app-managed edits and use of a locked or changed skill."""
+    import skill_catalog
+    row = skill_catalog.catalog(lib, skill_id)
+    if row["locked"]:
+        raise ValueError(f"잠긴 스킬은 변경할 수 없습니다: {skill_id}")
+    if "등록된 원본 지문과 다릅니다" in row["warnings"]:
+        raise ValueError(f"스킬 원본이 등록 뒤 바뀌었습니다: {skill_id}")
+
+
+def set_lock(lib: Library, skill_id: str, locked: bool, reason: str, actor: str) -> dict:
+    """Human console action; the empty initial locked list is intentional."""
+    if actor != "user":
+        raise ValueError("스킬 잠금 지정·해제는 앱 콘솔의 사람만 할 수 있습니다")
+    import skill_catalog
+    row = skill_catalog.catalog(lib, skill_id)
+    if locked and not reason.strip():
+        raise ValueError("잠금 이유를 적으세요")
+    if locked and "등록된 원본 지문과 다릅니다" in row["warnings"]:
+        raise ValueError("원본 지문 불일치를 먼저 검토하세요")
+    path = os.path.join(lib.abspath(lib.nodes[skill_id]["dir"]), ".assets-manager.yaml")
+    if os.path.exists(path):
+        with open(path, encoding="utf-8") as f:
+            meta = yaml.safe_load(f) or {}
+    else:
+        meta = {}
+    meta.update(locked=bool(locked), lock_reason=reason.strip() if locked else "",
+                lock_actor=actor, lock_at=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                fingerprint=row["fingerprint"])
+    with open(path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(meta, f, allow_unicode=True, sort_keys=False)
+    return {"id": skill_id, "locked": bool(locked)}
+
+
 def attach(lib: Library, skill_id: str, node_id: str, detach: bool = False, backup: bool = True) -> dict:
     import store
     import folder_requests as freq
     if lib.nodes.get(skill_id, {}).get("type") != "skill":
         raise KeyError(f"스킬 노드가 아닙니다: {skill_id}")
+    assert_unlocked(lib, skill_id)
     n = lib.nodes.get(node_id)
     if not n or n["type"] != "rule":
         raise KeyError(f"규칙 노드가 아닙니다: {node_id}")
