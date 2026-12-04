@@ -73,6 +73,7 @@ Codex 등 실행 도구의 승인 규칙은 명령의 앞부분으로 허용 여
 - **작업 트리:** `app/`은 여러 실행 도구가 함께 쓰는 공용 작업 폴더다. 여기서 `git switch`·`git checkout`으로 브랜치를 바꾸지 않고, `git worktree add <저장소 밖 경로> -b <브랜치> origin/main`으로 자기 작업 트리를 만들어 작업한다. 커밋 직전에는 `git branch --show-current`로 현재 브랜치를 확인한다. 끝난 작업 트리 정리(`git worktree remove`)는 사람에게 확인한다.
 - 작업 단위마다 브랜치를 push하고 `gh pr create --base main`으로 PR을 만든다. PR 본문에는 바꾼 것, 이유(기획서 `Qnn`·이슈 번호), 테스트 결과, 고친 SDD 절(또는 "SDD 변경 없음(이유)"), 사람이 확인할 것을 쓴다.
 - **머지는 사용자가 한다.** AI는 PR을 만든 뒤 링크와 함께 사용자에게 검토·머지를 요청하고 기다린다. `gh pr merge`, 브랜치 보호 우회, 강제 push(`--force`)를 하지 않는다.
+  - **병합 예외(사람 결정 2026-12-05):** 볼트 `scripts/sessions.json`에서 `auto_merge`가 켜진 프로젝트(assets-manager 포함)의 PR은 볼트 사서가 조건(시험 통과·충돌 없음·GitHub 검사 실패 없음·과제 범위·사람 결정 아님)을 확인한 뒤 병합한다(볼트 obsidian-setup ADR-018, 이 저장소 ADR 번호와 별개). 조건이 하나라도 어긋나면 사용자가 머지한다. 워커·세션 자신은 이 경우에도 `gh pr merge`를 하지 않는다.
 - 머지 뒤 `main`을 최신화(`git switch main && git pull`)해야 다음 작업을 할 수 있으면, 먼저 사용자에게 PR 머지를 확인하고 최신화한다. 머지되지 않은 PR 위에 다음 작업을 쌓아야 하면 그 사실을 사용자에게 알리고 PR 본문에 의존 관계를 적는다.
 - 라이브러리 루트 저장소(`app/` 밖)는 별도 private 저장소 `8848man/assets-manager-library`(`main`)다. 앱이 데이터를 자동 커밋하므로 이 규칙의 대상이 아니다. 루트 문서를 AI가 바꿀 때의 규칙은 루트 `../AGENTS.md`를 따른다.
 - **테스트:** 기능을 바꾸면 `app/tests/`에 테스트를 추가하고 전체를 돌린다. UI는 브라우저 모드로 확인한다.
