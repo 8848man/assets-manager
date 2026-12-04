@@ -91,8 +91,12 @@ def _skill_create(lib: Library, out: str, c: dict, iid: str, target: str | None)
     parts = path.split("/")
     src = os.path.realpath(os.path.join(out, *parts))
     safe_out = os.path.realpath(out)
+    try:
+        inside_out = os.path.commonpath((safe_out, src)) == safe_out
+    except ValueError:
+        inside_out = False
     if (len(parts) != 2 or parts[0] != "skills" or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", parts[1])
-            or os.path.commonpath((safe_out, src)) != safe_out or not os.path.isfile(os.path.join(src, "SKILL.md"))):
+            or not inside_out or not os.path.isfile(os.path.join(src, "SKILL.md"))):
         it.update(checked=False, error=f"스킬 폴더가 올바르지 않습니다: {path}")
         return it
     for base, dirs, files in os.walk(src):

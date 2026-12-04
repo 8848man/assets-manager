@@ -19,6 +19,8 @@ def fingerprint(directory: str) -> str:
     """Fingerprint every visible file, including relative names, in stable order."""
     digest = hashlib.sha256()
     for base, dirs, files in os.walk(directory):
+        if any(os.path.islink(os.path.join(base, child)) for child in dirs):
+            raise ValueError("심볼릭 링크를 포함할 수 없습니다")
         dirs[:] = sorted(dirs)
         for name in sorted(files):
             if name == ".assets-manager.yaml" and base == directory:
@@ -97,7 +99,8 @@ def lint(directory: str, expected_id: str) -> dict:
             content = stream.read()
         match = FRONTMATTER.match(content)
         meta = yaml.safe_load(match.group(1)) if match else None
-        if not isinstance(meta, dict) or not isinstance(meta.get("name"), str) or not isinstance(meta.get("description"), str):
+        if (not isinstance(meta, dict) or not isinstance(meta.get("name"), str)
+                or not isinstance(meta.get("description"), str) or not meta["description"].strip()):
             errors.append("SKILL.md에 name·description 프런트매터가 필요합니다")
         elif meta["name"] != expected_id:
             errors.append("SKILL.md name과 폴더 id가 다릅니다")
