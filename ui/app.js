@@ -1,5 +1,5 @@
 /* Assets Manager UI — 그래프, 상세 패널, 드롭 영역, AI 작성 흐름, 가져오기, 기록과 되돌리기 (기획서 v3) */
-const APP_VERSION = "0.16.7"; // server.py의 APP_VERSION과 같아야 함
+const APP_VERSION = "0.16.8"; // server.py의 APP_VERSION과 같아야 함
 // Tauri 창(exe의 tauri.localhost, 개발 모드의 127.0.0.1:1430 개발 서버)이면 사이드카 8765,
 // 그 밖(서버가 UI를 직접 내주는 브라우저 모드, 어떤 포트든)은 같은 출처
 const API = window.__TAURI__ ? "http://127.0.0.1:8765" : "";
@@ -773,6 +773,10 @@ function resultHtml(pv) {
     if (it.kind === "create") {
       main = `<b>${esc(it.title || it.path)}</b> <span class="meta-line">${esc(it.node_id || "")} · ${esc(it.node_type || "")}${it.output ? " · 산출물" : ""} · ${esc(it.path)}${it.node_type === "skill" ? ` · 승인: ${esc(it.approval)} · uses: ${esc(it.uses || "")}` : ""}</span>${it.summary ? `<div class="muted">${esc(it.summary)}</div>` : ""}`;
       if (it.src) main += `<div class="meta-line">원본: ${esc(it.src)}</div>`;
+      if (it.node_type === "skill" && it.preview_text) {
+        main += `<div class="meta-line">출처: ${esc(it.source || "미확인")}${it.commit ? ` · 커밋: ${esc(it.commit)}` : ""} · 라이선스: ${esc(it.license || "미확인")}${it.source_link ? ` · 참조: ${esc(it.source_link)}` : ""}</div>`;
+        main += `<details><summary>스킬 원문과 부속 파일 (${(it.files || []).length}개)</summary><div class="meta-line">${(it.files || []).map(esc).join("<br>")}</div><pre>${esc(it.preview_text)}</pre></details>`;
+      }
       if (it.missing_original && unassigned.length) main += `<div class="oc-assign">원본 고르기: <select data-assign="${esc(it.path)}"><option value="">(원본 없이 등록)</option>${unassigned.map((u) => `<option>${esc(u)}</option>`).join("")}</select></div>`;
     } else if (it.kind === "add" || it.kind === "same") main = `<b>${esc(it.node_title || it.node)}</b>에 <code>${esc(it.key)}</code> = ${esc(fmtVal(it.after))}`;
     else if (it.kind === "overwrite") main = `<b>${esc(it.node_title || it.node)}</b>의 <code>${esc(it.key)}</code><div class="ow"><span class="before">${esc(fmtVal(it.before))}</span> → <span class="after">${esc(fmtVal(it.after))}</span></div><div class="ow-impact">이 변경은 ${it.impact.length}개 노드의 프롬프트를 바꿉니다: ${it.impact.map(esc).join(", ")}</div>`;

@@ -31,6 +31,7 @@ HELP = """am — Assets Manager 노드 명령
     am show <id>                              노드 자세히 (상속·원칙·스킬·최종 규칙)
     am find <검색어>                           세트·레퍼런스·산출물 검색
     am standard "<작업>" [--set <id>]          작업에 맞는 표준 조립 (AI가 작업 전에 부름)
+    am skill-lock <id> on <이유> | off         앱 콘솔에서 사람만 스킬 잠금 지정·해제
 
   바꾸기 (바꾸기 전 상태는 보관되고 `am undo`로 되돌림)
     am inherit <id> [<부모> ...]              상속(계층) 바꾸기. 부모를 비우면 앱 기본값만
@@ -115,12 +116,18 @@ def _list_arg(v) -> list[str]:
 
 
 def _check_parts(lib: Library, parts: list[str]) -> None:
+    import skills
     for p in parts:
         n = lib.nodes.get(p)
         if not n:
             raise AmError(f"노드가 없습니다: {p}")
         if not (n["type"] == "skill" or (n["type"] == "rule" and n["kind"] == "principle")):
             raise AmError(f"`use`로는 원칙이나 스킬만 붙입니다: {p} ({n['type']}/{n['kind']}). 계층은 `am inherit`")
+        if n["type"] == "skill":
+            try:
+                skills.assert_unlocked(lib, p)
+            except ValueError as exc:
+                raise AmError(str(exc)) from exc
 
 
 # ------------------------------------------------------------------ 명령
@@ -166,6 +173,23 @@ def _dispatch(root: str, argv: list[str], actor: str, line: str) -> list[str] | 
         return None
     cmd, args = argv[0], argv[1:]
     lib = _lib(root)
+
+    if cmd == "skill-lock":
+        if len(args) < 2 or args[1] not in ("on", "off"):
+            raise AmError("am skill-lock <id> on <이유> | off")
+        if actor != "user":
+            raise AmError("스킬 잠금은 앱 콘솔에서 사람만 변경합니다")
+        import skills
+        sid, locked = args[0], args[1] == "on"
+        if lib.nodes.get(sid, {}).get("type") != "skill":
+            raise AmError(f"스킬 노드가 아닙니다: {sid}")
+        reason = " ".join(args[2:])
+        if locked and not reason.strip():
+            raise AmError("잠금 이유를 적으세요")
+        rel = f"{lib.nodes[sid]['dir']}/.assets-manager.yaml"
+        _write(lib, line, actor, [rel], lambda: skills.set_lock(lib, sid, locked, reason, actor))
+        print(f"{sid} 잠금: {'켜짐' if locked else '꺼짐'}")
+        return [sid]
 
     if cmd == "ls":
         what = args[0] if args else "all"
@@ -223,7 +247,14 @@ def _dispatch(root: str, argv: list[str], actor: str, line: str) -> list[str] | 
                 if n.get(k):
                     print(f"{k}: {str(n[k]).strip()[:400]}")
             if n.get("users") is None and n["type"] == "skill":
-                print("붙인 곳: " + (", ".join(lib.users(n["id"])) or "없음"))
+                import skill_catalog
+                row = skill_catalog.catalog(lib, n["id"])
+                print("붙인 곳: " + (", ".join(row["used_by"]) or "없음"))
+                print("출처: " + row["source"] + (f" · 커밋: {row['commit']}" if row["commit"] else " · 커밋 미확인"))
+                print("잠금: " + ("켜짐" if row["locked"] else "꺼짐"))
+                print("지문: " + (row["fingerprint"] or "미확인"))
+                for warning in row["warnings"]:
+                    print("경고: " + warning)
         return None
 
     if cmd == "find":
@@ -277,6 +308,7 @@ def _dispatch(root: str, argv: list[str], actor: str, line: str) -> list[str] | 
             raise AmError(f"am {cmd} <id> <원칙·스킬> ...")
         n = _rule(lib, args[0])
         parts = args[1:]
+        _check_parts(lib, [p for p in parts if lib.nodes.get(p, {}).get("type") == "skill"])
         if cmd == "use":
             _check_parts(lib, parts)
         cur = list(n.get("uses") or [])

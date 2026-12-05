@@ -1,6 +1,6 @@
 # Assets Manager — 소프트웨어 설계 문서 (SDD)
 
-앱 버전 0.16.7 · 기획서 v3.3(+14A~14L) 기준 · 2026-12-01
+앱 버전 0.16.8 · 기획서 v3.3(+14A~14N) 기준 · 2026-12-04
 
 > 이 문서는 **구현의 지도**다. "왜 이렇게 정했나"는 기획서(`../../assets_manager_기획서_v3.3.md`)에 있고, 결정마다 `Qnn` 번호로 연결된다. 코드를 바꾸면 이 문서의 해당 절도 함께 고친다.
 
@@ -93,7 +93,8 @@
 | `core/components.py` | 구성 요소 분리(v3.9, Q81-A): 메타 `components` 정리(`normalize`), 잘라 낸 그림·구도 도식 캐시(`ensure`, `.assets/components/`), AI 요청(좌표 격자 사본 + 프롬프트) → 답 받기 → 미리보기(상자 수정 합치기) → 반영, 사람이 고친 요소 저장 | `normalize`, `ensure`, `crop_image`, `composition_image`, `grid_image`, `build`, `render_request`, `receive`, `preview`, `apply`, `save`, `open_request` | `folder_requests`, `store`, `tidy.parse_plan_text`, Pillow |
 | `core/tidy.py` | 하위 정리: 범위(scope)·결정적 진단(diagnose) → AI 요청 프롬프트 → plan(ops) 메모리 시뮬레이션 → 전·후 그래프·변경 이유·프롬프트 비교 → 적용 | `scope`, `diagnose`, `build`, `receive`, `simulate`, `preview`, `apply` | `folder_requests`, `store` |
 | `core/local_ai.py` | 로컬 AI 도구 찾기·설정·실행. Codex는 읽기 전용, stdout plan을 요청 작업장에 저장(Q85) | `detect`, `status`, `update_config`, `test`, `run_for`, `start`, `_save_stdout_plan`, `get_job`, `cancel` | `folder_requests`, `tidy`, `authoring`(지연 import) |
-| `core/skills.py` | 스킬 연동: 도구 스킬 `assets-manager` 설치(시작 때), 세트 → 스킬 컴파일·내보내기(라이브러리 안/개인 폴더 × `.claude/skills`/`.agents/skills`)·고친 흔적 감지·제거, 설치된 스킬 읽기 → 그래프 노드 | `install_tool_skill`, `compile_set`, `status`, `export`, `remove`, `scan`, `graph_part` | `engine` |
+| `core/skills.py` | 스킬 연동: 설치·컴파일·내보내기·가져오기, 스킬 잠금 검사·지정 | `install_tool_skill`, `compile_set`, `import_skill`, `assert_unlocked`, `set_lock`, `status`, `export`, `scan` | `engine`, `skill_catalog` |
+| `core/skill_catalog.py` | 스킬 목록 파생 정보·파일 지문·초안 린트 | `catalog`, `fingerprint`, `lint` | `engine.FRONTMATTER` |
 | `skills/assets-manager/` | 앱 번들 도구 스킬(SKILL.md + references/ + 설치 때 scripts/extract.py) | | |
 | `core/standards.py` | 작업 설명 → 맞는 세트 찾기(`find`, 결정적 점수: 제목·본문·규칙 값·붙은 스킬)·쓰기 없는 선택(`lookup`)·조립(`standard`, 맞는 것이 없으면 `global`) | `find`, `lookup`, `standard` | `engine`, `search.grams` |
 | `core/cli.py` | 명령줄 입구: `standard "<작업>" [--set] [--no-gate] [--json] [--lookup]`, `sets`, `assemble <id>`. `--lookup`은 선택된 표준과 후보만 반환. 그 밖의 명령은 `console.run`으로(`AM_ACTOR` 환경 변수 = 기록의 actor, 기본 `cli`) | `main` | `standards`, `console` |
@@ -123,7 +124,7 @@
 | 위와 같음 | `output` | `outputs/<세트>/<이름>.meta.yaml` (`kind: output`) | `set`, `task`, `keywords`, `origin` |
 | 위와 같음 | `unregistered` | 레퍼런스 폴더의 메타 없는 파일 | id는 `new:<상대경로>` |
 | `ai` | `agent` / `chat` | `_defaults/targets.yaml` | 그래프 전용 (`ai:<대상>`) |
-| `skill` | `skill` | `skills/<이름>/SKILL.md` (폴더째 보관, v3.7) | `name`, `description`, `files`, `body`, `origin`(`.assets-manager.yaml`: 가져온 곳·원래 스킬 끔 여부). 규칙 노드가 `uses`로 붙인다. id = 폴더 이름(겹치면 `-skill`) |
+| `skill` | `skill` | `skills/<이름>/SKILL.md` (폴더째 보관, v3.7) | `name`, `description`, `files`, `body`, `origin`(`.assets-manager.yaml`: 출처·원래 스킬 끔 여부·지문·잠금 상태/이유/설정자/시각). 규칙 노드가 `uses`로 붙인다. 기존 기록에 없는 출처·커밋은 미확인. id = 폴더 이름(겹치면 `-skill`) |
 | `installed_skill` | `library` / `personal` / `synced` | 설치된 `<스킬>/SKILL.md` (라이브러리 안·`~`의 `.claude/skills`, `.agents/skills`) | 그래프 전용, 읽기 전용 (`skill:<범위>:<이름>`). `managed`(이 앱이 내보냄)·`stale`·`edited`·`tool` |
 
 `exists: false`인 레퍼런스·산출물 = **원본 없음**(경고). 조립 때 spec이 있으면 글로 대체(`status: text_only`). 단 이미지 키(v3.10)는 글로 대체하지 않고 빼며 경고한다.
@@ -246,7 +247,7 @@ prepare / new_request ──► package ──► (외부 AI) ──► receive_
 - 짝 맞추기: 메타 `file` 이름 → 원래 경로 이름 → `assign` → `auto_assign`(종류별로 빠진 것 1개 + 남은 파일 1개).
 - 자동 연결(`auto_links`, Q70-C, v3.4 수정): 노드에 놓은 결과는 AI가 연결을 비워도 생성 항목마다 `link` 항목을 붙인다. 새 원칙 → 놓은 노드가 `uses`로 붙임(기본값 아래면 `child_of`), 부품 원칙에 놓은 새 세트 → 그 세트가 원칙을 `uses`(`uses_target`), 그 밖의 새 규칙 노드 → `inherits`에 대상 추가(`_defaults` 제거), 세트 아래 산출물 → 적용 때 `set` 지정(링크 생략), 레퍼런스 아래 비규칙 → `variant_of`, 그 밖 → `child_of`(정보 엣지). 빈 공간에 놓아 대상이 없으면 UI가 대상을 물어 `set_target`으로 다시 미리보기.
 - `apply`: 의존성이 끊긴 항목은 자동 제외. 산출물은 `outputs/<set>/`, 원본 없으면 메타만. 규칙은 `_set_rule`로 키만 수정(엣지 note 보존).
-- 스킬 create(ADR-012): `create[{type: skill, path: skills/<name>, uses: <규칙 id 또는 @target>, approval?: human|coordinator}]`는 `out/skills/<name>/SKILL.md` 폴더 전체를 검사한다. `name`과 폴더 이름이 같고 붙일 규칙 노드가 있어야 미리보기에서 선택 가능하다. `request.json.proposed_skills`와 요청 목록에 제안이 표시된다. 사람이 선택 적용하면 기존 `skills.import_skill`을 원본 비활성화 없이 호출하고 지정 노드의 `uses`에 붙인다. `approval` 기본값은 `human`; `coordinator`는 `이름@SKILL.md SHA-256` 허용 기록 대조 인터페이스만 있고 기능 플래그가 꺼져 있어 적용할 수 없다.
+- 스킬 create(ADR-012, 14N): `create[{type: skill, path: skills/<name>, uses: <규칙 id 또는 @target>, approval?: human|coordinator}]`는 `out/skills/<name>/SKILL.md` 폴더 전체를 검사한다. 경로 탈출·심볼릭 링크·중복 id·필수 메타·깨진 상대 참조·파일 크기는 적용 차단 오류, 사용 조건·입력/절차·검증 문구와 500줄 초과는 품질 경고다. `request.json.proposed_skills`에 폴더 지문을 저장하고 적용 직전 다시 비교한다. 사람이 선택 적용하면 `skills.import_skill`을 원본 비활성화 없이 호출하고 지정 노드의 `uses`에 붙인다. `approval` 기본값은 `human`; `coordinator`는 기능 플래그가 꺼져 있다.
 
 ### 6.6 예상 결과 (`drops.stage` → `drops.commit`)
 `stage`는 놓은 것을 분류해 `{sid, case, what, where, options, details, simple}`을 돌려준다. `case`: result(plan 있는 zip) | zip | files. 선택지 표는 기획서 v3.3 14.4. `simple=True`(빈 공간에 놓은 파일, 결과 없는 zip)만 설정이 꺼졌을 때 창 없이 실행된다. `commit`은 실행 전 `backup_sync`를 하고 `created`(되돌리기 대상)를 돌려준다.
@@ -280,6 +281,7 @@ prepare / new_request ──► package ──► (외부 AI) ──► receive_
 - **붙이기** `skills.attach`: 규칙 노드 프런트매터 `uses`에 추가/제거(`backup_sync` 먼저).
 - **원칙으로 풀기**: `tidy.build(goal={kind: skill_to_principle, skill})` — 정리 요청에 스킬 본문과 "규칙형만 원칙으로, 절차·스크립트가 남으면 스킬 유지" 목표를 넣는다. 결과는 일반 하위 정리 미리보기(프롬프트 비교 포함).
 - **호출** `standards.standard(task)`: `find`로 세트 점수(제목 4, 본문 2, 붙은 스킬 1.5, 규칙 값 1, 단어 일치 2배, 동점은 id) → 최고 세트를 에이전트 대상으로 `package(task=작업)` → 경로 포함 프롬프트 + 머리말(선택된 세트, 다른 후보). 없으면 `global`. 입구: `cli.py standard`, MCP `standard`, 도구 스킬 1장.
+- **14N 조회·잠금**: `standards.lookup`은 선택된 세트에 연결된 스킬의 id·설명·경로·붙인 노드·출처·커밋·지문·잠금·경고를 `skill_catalog.catalog`에서 얻는다. CLI `--lookup`과 MCP `standard(lookup=true)`가 같은 함수를 사용한다. 조회는 파일을 쓰거나 사용 횟수를 올리지 않는다. `am show <skill-id>`는 같은 파생 정보를 보여 준다. 앱 콘솔의 `am skill-lock <id> on <이유> | off`만 잠금 상태를 바꾸며, 잠긴 스킬의 `uses` 변경은 막는다. 직접 파일 수정으로 지문이 어긋나면 조회에 경고하고 조립을 중지한다. 운영체제 권한에 의존한 잠금은 아니다.
 - **쓰기 없는 조회** `cli.py standard "<작업>" --lookup [--json]`: `Library(read_only=True)`가 없는 기본값 파일은 번들에서 읽고 디스크에 복사하지 않는다. `standards.lookup`은 선택된 세트·후보·전역 원칙 대체 여부만 반환한다. `package`를 호출하지 않아 `.assets/drops/`의 기존 파일을 지우거나 새 첨부 경로를 만들지 않는다. 실제 프롬프트와 첨부가 필요하면 기존 `standard`를 별도로 호출한다(ISSUE-050).
 - **AI가 부르게 하기** `skills.caller_apply`: 도구 스킬(경로를 채운 SKILL.md)을 개인 `~/.claude/skills`·`~/.agents/skills`에 설치, 또는 `~/.claude/CLAUDE.md`·`~/.codex/AGENTS.md`에 `<!-- assets-manager:start -->…end` 블록 한 줄. 블록 밖은 건드리지 않는다.
 
@@ -393,7 +395,7 @@ prepare / new_request ──► package ──► (외부 AI) ──► receive_
 
 | 도구 | 입력 | 출력 |
 |---|---|---|
-| `standard` | task, set? | `{found, set, candidates, prompt}` — 작업에 맞는 표준을 찾아 조립 (v3.7) |
+| `standard` | task, set?, lookup? | `{found, set, candidates, skills, prompt}` — 기본은 조립, `lookup=true`면 CLI와 같은 읽기 전용 세트·스킬 조회 |
 | `search` | query, kind?, set?, limit? | `[{id, score, title, kind, type, set}]` (뜻 검색이 켜져 있으면 `kw`·`sem`도) |
 | `get` | id | 노드 메타 + `final_rules`(규칙 노드) + `text`(텍스트 원본 일부) + `abs_file` |
 | `related` | id | 그 노드에 닿는 엣지 목록 |
@@ -413,13 +415,13 @@ prepare / new_request ──► package ──► (외부 AI) ──► receive_
 | AI → 앱 | `assets-import.zip`: `plan.yaml`, `<폴더>/<이름>.meta.yaml`, 원본, 규칙 md / 또는 에이전트가 `inbox/<rid>/out/`에 직접 | `receive_zip`, `store.import_zip` |
 
 구성 요소 답 `plan.yaml`: `request`, `node`, `summary`, `components[{name, part, title, box, regions?, flow?, spec, check}]` (형식: `skills/assets-manager/references/components-format.md`).
-`plan.yaml`: `request?`, `summary`, `create[{path, reason, type?: skill, uses?: <규칙 id|@target>, approval?: human|coordinator}]`, `update[{node | "@target", set_rules{}, reason}]`, `relations[{from, type, to, reason}]`, `missing[]`. 스킬 create의 `path`는 `skills/<name>` 폴더이며 `SKILL.md`와 부속 파일을 포함한다.
+`plan.yaml`: `request?`, `summary`, `create[{path, reason, type?: skill, uses?: <규칙 id|@target>, approval?: human|coordinator, source?, commit?, license?, source_link?}]`, `update[{node | "@target", set_rules{}, reason}]`, `relations[{from, type, to, reason}]`, `missing[]`. 스킬 create의 `path`는 `skills/<name>` 폴더이며 `SKILL.md`와 부속 파일을 포함한다.
 Codex 읽기 전용 실행(Q85)은 최종 표준 출력의 YAML 코드 블록에 같은 요청 id의 `plan.yaml`을 돌려준다. 새 파일은 `inline_files: {상대 경로: 전체 텍스트}`에 담고 앱이 `inbox/<rid>/out/`에 저장한다. 저장 경로는 `.md`·`.meta.yaml`로 제한하고 미리보기 후 적용한다.
 
 ## 11. UI 구조 (`ui/app.js`)
 
 - 초기 상세 패널은 콘솔의 `am new principle|set <id> <제목>`과 `am help`로 새 규칙을 만드는 경로를 안내한다. 세트 드롭 영역은 프롬프트 전문을 보려면 상단 `고급`을 켜야 한다고 안내한다(0.16.7).
-- AI 결과 미리보기(`resultHtml`): 스킬 create 행에 승인 주체와 붙일 `uses` 노드를 표시한다. `approval: coordinator` 행은 서버의 오류로 체크할 수 없다.
+- AI 결과 미리보기(`resultHtml`): 스킬 create 행에 승인 주체·붙일 `uses` 노드·출처·라이선스·부속 파일 목록·SKILL.md 원문을 표시한다. `approval: coordinator` 행은 서버의 오류로 체크할 수 없다.
 - 설정 창(`#settings-dialog`, 상단 `설정` 버튼·초록 점 = 연결됨): `openSettings({reason, then})` — 도구 카드(찾음/버전/기본 선택/사용/연결 시험/설치 명령 복사/고급: 직접 경로·실행 인자). `reason`이 있으면 위에 '이 기능은 AI가 필요합니다' 안내와 단계, 연결되면 `계속하기`로 원래 작업을 이어 실행. 진행 표시 `#job-bar`(`runLocal`·`pollJob`·`renderJobs`: 경과 시간, 로그 보기, 취소, 실패 사유).
 - 설정 창의 뜻 검색 칸(v3.11, `loadEmbedBox`, `#embed-box`): 켜짐/꺼짐, 모델·패키지·색인 조각 수, `내려받고 켜기`/`켜기`·`끄기`·`다시 색인`. 작업 중에는 창이 열려 있고 보일 때만 1.5초마다 상태를 다시 읽는다.
 - 설정 창의 HTML 렌더링 칸(Q88, `loadRenderWebBox`): 상태, 선택형 Chromium 설치·켜기·끄기. 켜 두었지만 준비가 안 됐으면(버전 불일치 등) `reason`을 보여 주고 버튼은 "Chromium 다시 내려받기". 작업 중에는 창이 보일 때만 상태를 다시 읽는다.
@@ -450,11 +452,11 @@ python -m unittest discover -s app/tests      # 라이브러리 루트에서
 |---|---|
 | `test_engine.py` | 기본값 복사, 다중 상속, 순환, 동의어, 지시문, 결정성, 덜어내기 3단계, 민감도, 변경 감지, index |
 | `test_v3.py` | 우선순위·점검, 미등록·작성, 가져오기, 히스토리, 버전·휴지통·Git, 자동 커밋 메시지(분류·이름·이름 변경·출처·확인 시점), 루트 문서("기타")는 자동 커밋 제외·설정 파일은 커밋, 원격 상태·올리기(원격 없음, 앞선 수, 성공, 원격이 앞서면 강제 없이 실패), 기본값 업데이트, fresh |
-| `test_requests.py` | 폴더 요청: 준비, 시트·묶음, 결과 미리보기·적용, 덮어쓰기, 잘못된 plan, 스킬 create·요청 목록·조율자 승인 차단 |
+| `test_requests.py` | 폴더 요청: 준비, 시트·묶음, 결과 미리보기·적용, 덮어쓰기, 잘못된 plan, 스킬 create·요청 목록·조율자 승인 차단·미리보기 뒤 변경·깨진 참조 차단 |
 | `test_v33.py` | 검색, 참고 예시·덜어내기, stage 선택지, commit(산출물·원본·변형·골든·승격·되돌리기), 요청 없는 zip·`@target`·짝 맞추기, 내보내기 명령, RAG, MCP(stdio 실제 프로세스), 노드 종류별 자동 연결, 개발 착수 프리셋 조립(`app/` 상위에 라이브러리 `principles/`·`sets/`가 있으면 실제 프리셋, 없으면 `tests/fixtures/dev-presets/` 사본), `uses` 조립 순서, 하위 정리 왕복(프롬프트 동일·쓰이는 노드 휴지통 거부·값 변경 감지), 승인 게이트·작업 대기 끝 단락 |
 | `test_local_ai.py` | 로컬 AI 도구: 찾기(직접 경로)·버전·연결 시험, 실행 → 결과 파일 → 정리 미리보기, 결과 파일이 없으면 failed, Codex 읽기 전용 인자·표준 출력 plan과 인라인 파일의 요청 경로 검사. 가짜 도구 사용 |
 | `test_skills.py` | 도구 스킬 설치(다시 해도 같음), 세트 → 스킬 컴파일(이식 가능한 프런트매터·결정성), 내보내기·고친 흔적 감지·제거, 다른 스킬은 덮어쓰지 않고 읽기만 |
-| `test_standards.py` | 스킬 노드 보관·붙이기·조립, 표준 찾기·`cli.py standard`·쓰기 없는 `--lookup`(기존 패키지와 기본값 파일 보존), 설치된 스킬 가져오기(원래 끄기), 스킬 폴더를 노드에 놓기, AI가 부르게 하기(개인 스킬·전역 지침 줄), 원칙으로 풀기 요청, 스킬 휴지통(폴더째) |
+| `test_standards.py` | 스킬 노드 보관·붙이기·조립, 표준 찾기·`cli.py standard`·쓰기 없는 `--lookup`(기존 패키지와 기본값 파일 보존), 스킬 조회·잠금, 설치된 스킬 가져오기(원래 끄기), 스킬 폴더를 노드에 놓기, AI가 부르게 하기(개인 스킬·전역 지침 줄), 원칙으로 풀기 요청, 스킬 휴지통(폴더째) |
 | `test_components.py` | 구성 요소(이미지가 아닌 키 `palette`로): 메타 정리·경고, 원본 + 요소 첨부 렌더·파일 생성, 결정성(같은 PNG·프롬프트), 이미지 키는 요소 없이 원본만, `ref:<id>#<요소>`·없는 요소 오류, 덜어내기(요소 먼저 글로), 요소 없으면 프롬프트 그대로, 요청 왕복(격자·붙여넣기·상자 수정·반영·다른 필드 보존), 기존 요소 바꾸기 기본 꺼짐·에이전트 경로, zip → `case: components`, 사람 수정 저장, 스킬 내보내기에 요소 포함 |
 | `test_v310.py` | 이미지 키(Q82-A): 규칙 단락·spec·ref check·우선순위 문장 없음, ImageGen판(chatgpt_web)·요청서판(claude_desktop·codex), 차트·도식 참조와 SVG·코드 금지, 비슷한 원본 양방향·중복·원본 없는 것 제외, 원본 없음 경고, 덜어내기(비슷한 원본 먼저, 글·시트 변환 없음), 이미지 키 없으면 단락 없음, 옛 기본값 대비·사용자 `image: true` 키, 결정성 |
 | `test_embed.py` | 뜻 검색(가짜 인코더): 꺼져 있으면 키워드 검색 그대로·인코더 안 부름, 켜면 낱말이 안 겹쳐도 뜻으로 찾고 관계없는 것은 뺌·결정성, 벡터 캐시·바뀐 조각만 다시 계산·`index`의 정리, 참고 예시에 반영, 인코더 오류 시 키워드로, 모델 없으면 켜도 키워드 |

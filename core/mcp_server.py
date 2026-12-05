@@ -28,7 +28,8 @@ TOOLS = [
     {"name": "standard", "description": "사용자가 맡긴 작업에 맞는 작업 표준을 찾아 조립된 지침(규칙·첨부 경로·함께 쓰는 스킬·진행 방식·자가 점검)을 돌려줍니다. 결과물을 만들기 전에 부르세요.",
      "inputSchema": {"type": "object", "properties": {
          "task": {"type": "string", "description": "맡은 작업 한 줄 (예: '네이버 블로그 여름 휴가 글')"},
-         "set": {"type": "string", "description": "특정 세트 id (후보 중 다른 것을 고를 때)"}}, "required": ["task"]}},
+          "set": {"type": "string", "description": "특정 세트 id (후보 중 다른 것을 고를 때)"},
+          "lookup": {"type": "boolean", "description": "쓰기 없이 후보 세트·연결 스킬만 조회"}}, "required": ["task"]}},
     {"name": "search", "description": "Assets Manager 라이브러리에서 세트·레퍼런스·산출물을 키워드(뜻 검색이 켜져 있으면 뜻까지)로 찾습니다. 같은 질의면 항상 같은 결과입니다.",
      "inputSchema": {"type": "object", "properties": {
          "query": {"type": "string", "description": "찾을 내용 (예: '블로그 차트 스타일', 'AI 비서 소개 글')"},
@@ -52,8 +53,13 @@ def call(name: str, args: dict):
     lib = Library(ROOT)
     if name == "standard":
         import standards
-        r = standards.standard(lib, args["task"], args.get("set"))
-        return {"found": r["found"], "set": r.get("set"), "candidates": r.get("candidates", []), "prompt": r["text"]}
+        if args.get("lookup"):
+            lib = Library(ROOT, read_only=True)
+            r = standards.lookup(lib, args["task"], args.get("set"))
+        else:
+            r = standards.standard(lib, args["task"], args.get("set"))
+        return {"found": r["found"], "set": r.get("set"), "candidates": r.get("candidates", []),
+                "skills": r.get("skills", []), "prompt": r["text"]}
     if name == "search":
         kinds = {args["kind"]} if args.get("kind") else None
         return searcher.search(lib, args["query"], kinds=kinds, set_id=args.get("set"), limit=int(args.get("limit") or 5))

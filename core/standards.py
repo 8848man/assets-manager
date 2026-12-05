@@ -77,8 +77,12 @@ def lookup(lib: Library, task: str, set_id: str | None = None) -> dict:
         lines.append("맞는 세트가 없어 내 전역 원칙을 선택했습니다.")
     elif len(cands) > 1:
         lines.append("다른 후보: " + ", ".join(f"{c['title']} ({c['id']})" for c in cands[1:4]))
+    import skill_catalog
+    skill_rows = [skill_catalog.catalog(lib, sid) for sid in lib.skills_of(chosen)]
+    for row in skill_rows:
+        row["reason"] = f"{title} ({chosen})에 연결됨"
     return {"found": True, "set": chosen, "title": title, "fallback": fallback,
-            "candidates": cands, "text": "\n".join(lines)}
+            "candidates": cands, "skills": skill_rows, "text": "\n".join(lines)}
 
 
 def standard(lib: Library, task: str, set_id: str | None = None, gate: bool | None = None) -> dict:
@@ -86,6 +90,9 @@ def standard(lib: Library, task: str, set_id: str | None = None, gate: bool | No
     result = lookup(lib, task, set_id)
     if not result["found"]:
         return result
+    if any("등록된 원본 지문과 다릅니다" in row["warnings"] for row in result.get("skills", [])):
+        return {"found": False, "text": "연결된 스킬 원본이 등록 뒤 바뀌어 사용을 멈췄습니다.",
+                "candidates": result["candidates"]}
     chosen, fallback, cands = result["set"], result["fallback"], result["candidates"]
     try:
         pkg = lib.package(chosen, agent_target(lib), write=True, task=task, gate=gate)

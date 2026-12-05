@@ -80,6 +80,7 @@ def coordinator_skill_allowed(name: str, draft_sha256: str, allowed_records: set
 def _skill_create(lib: Library, out: str, c: dict, iid: str, target: str | None) -> dict:
     """Validate a proposed skill directory without changing the library."""
     import skills
+    import skill_catalog
 
     path = str(c.get("path") or "").replace("\\", "/").rstrip("/")
     approval = c.get("approval", "human")
@@ -90,8 +91,12 @@ def _skill_create(lib: Library, out: str, c: dict, iid: str, target: str | None)
     parts = path.split("/")
     src = os.path.realpath(os.path.join(out, *parts))
     safe_out = os.path.realpath(out)
+    try:
+        inside_out = os.path.commonpath((safe_out, src)) == safe_out
+    except ValueError:
+        inside_out = False
     if (len(parts) != 2 or parts[0] != "skills" or not re.fullmatch(r"[a-z0-9][a-z0-9-]*", parts[1])
-            or os.path.commonpath((safe_out, src)) != safe_out or not os.path.isfile(os.path.join(src, "SKILL.md"))):
+            or not inside_out or not os.path.isfile(os.path.join(src, "SKILL.md"))):
         it.update(checked=False, error=f"스킬 폴더가 올바르지 않습니다: {path}")
         return it
     for base, dirs, files in os.walk(src):
@@ -102,8 +107,20 @@ def _skill_create(lib: Library, out: str, c: dict, iid: str, target: str | None)
     if approval not in ("human", "coordinator"):
         it.update(checked=False, error=f"승인 주체가 올바르지 않습니다: {approval}")
         return it
+    report = skill_catalog.lint(src, parts[1])
+    it["files"] = report["files"]
+    it["warnings"].extend(report["warnings"])
+    it["fingerprint"] = report.get("fingerprint")
+    if report["errors"]:
+        it.update(checked=False, error="; ".join(report["errors"]))
+        return it
     with open(os.path.join(src, "SKILL.md"), "rb") as f:
         raw = f.read()
+    it["preview_text"] = raw.decode("utf-8-sig", "replace")
+    it["source"] = c.get("source") or "미확인"
+    it["commit"] = c.get("commit") or None
+    it["license"] = c.get("license") or "미확인"
+    it["source_link"] = c.get("source_link") or ""
     draft_hash = hashlib.sha256(raw).hexdigest()
     it["draft_sha256"] = draft_hash
     try:
@@ -710,7 +727,8 @@ def preview(lib: Library, rid: str) -> dict:
         items.append(it)
     items += auto_links(lib, target, [it for it in items if it.get("node_type") != "skill"])
     proposed = [{"name": it.get("node_id"), "path": it["path"], "uses": it.get("uses"),
-                 "approval": it["approval"], "error": it.get("error")}
+                 "approval": it["approval"], "error": it.get("error"),
+                 "fingerprint": it.get("fingerprint"), "files": it.get("files", [])}
                 for it in items if it.get("node_type") == "skill"]
     if req.get("proposed_skills") != proposed:
         req["proposed_skills"] = proposed
@@ -723,11 +741,17 @@ def preview(lib: Library, rid: str) -> dict:
 
 # ------------------------------------------------------------------ 5. apply
 def apply(lib: Library, rid: str, selected: list[str]) -> dict:
+    prior = _load(lib.root, rid)
     pv = preview(lib, rid)
     req = pv["request"]
     out = os.path.join(_rdir(lib.root, rid), "out")
     sel = set(selected)
     items = {it["id"]: it for it in pv["items"]}
+    previous_fingerprints = {row["path"]: row.get("fingerprint") for row in prior.get("proposed_skills") or []}
+    for it in pv["items"]:
+        if it.get("node_type") == "skill" and it["id"] in sel:
+            if previous_fingerprints.get(it["path"]) != it.get("fingerprint"):
+                raise ValueError(f"미리보기 후 스킬 초안이 바뀌었습니다: {it['path']}")
     # 생성 항목을 빼면 그것에 딸린 항목도 빠진다
     changed = True
     while changed:
@@ -744,7 +768,9 @@ def apply(lib: Library, rid: str, selected: list[str]) -> dict:
         full = os.path.join(out, it["path"])
         if it["node_type"] == "skill":
             import skills
-            result = skills.import_skill(lib, full, attach_to=it["uses"], disable_original=False)
+            result = skills.import_skill(lib, full, attach_to=it["uses"], disable_original=False,
+                                         expected_fingerprint=it["fingerprint"], strict=True,
+                                         registration={k: it.get(k) for k in ("source", "commit", "license", "source_link")})
             done.append(result["path"])
             lib = Library(lib.root)
             continue

@@ -155,7 +155,7 @@ relations:
         out = os.path.join(self.root, "inbox", req["id"], "out")
         write(out, "skills/example-skill/SKILL.md", "---\nname: example-skill\ndescription: Example workflow\n---\nDo the work.\n")
         write(out, "skills/example-skill/references/guide.md", "Example guide.\n")
-        write(out, "plan.yaml", f"request: {req['id']}\ncreate:\n  - type: skill\n    path: skills/example-skill\n    uses: blog\n")
+        write(out, "plan.yaml", f"request: {req['id']}\ncreate:\n  - type: skill\n    path: skills/example-skill\n    uses: blog\n    source: external\n    commit: abc123\n    license: MIT\n")
         pv = freq.preview(self.lib(), req["id"])
         item = pv["items"][0]
         self.assertEqual((item["node_type"], item["approval"], item["uses"]), ("skill", "human", "blog"))
@@ -164,13 +164,14 @@ relations:
         freq.apply(self.lib(), req["id"], [item["id"]])
         lib = self.lib()
         self.assertEqual(lib.nodes["example-skill"]["type"], "skill")
+        self.assertEqual(lib.nodes["example-skill"]["origin"]["commit"], "abc123")
         self.assertIn("example-skill", lib.nodes["blog"]["uses"])
         self.assertTrue(os.path.isfile(os.path.join(self.root, "skills", "example-skill", "references", "guide.md")))
 
     def test_coordinator_skill_approval_stays_disabled(self):
         req = self.prepared()
         out = os.path.join(self.root, "inbox", req["id"], "out")
-        write(out, "skills/example-skill/SKILL.md", "---\nname: example-skill\n---\nSteps.\n")
+        write(out, "skills/example-skill/SKILL.md", "---\nname: example-skill\ndescription: Example workflow\n---\nSteps.\n")
         write(out, "plan.yaml", f"request: {req['id']}\ncreate:\n  - type: skill\n    path: skills/example-skill\n    uses: blog\n    approval: coordinator\n")
         item = freq.preview(self.lib(), req["id"])["items"][0]
         self.assertFalse(item["checked"])
@@ -180,6 +181,30 @@ relations:
         result = freq.apply(self.lib(), req["id"], [item["id"]])
         self.assertEqual(result["applied"], [])
         self.assertNotIn("example-skill", self.lib().nodes)
+
+    def test_skill_draft_change_after_preview_blocks_apply(self):
+        req = self.prepared()
+        out = os.path.join(self.root, "inbox", req["id"], "out")
+        draft = os.path.join(out, "skills", "example-skill", "SKILL.md")
+        write(out, "skills/example-skill/SKILL.md",
+              "---\nname: example-skill\ndescription: Example workflow\n---\nUse these steps and verify.\n")
+        write(out, "plan.yaml", f"request: {req['id']}\ncreate:\n  - type: skill\n    path: skills/example-skill\n    uses: blog\n")
+        item = freq.preview(self.lib(), req["id"])["items"][0]
+        with open(draft, "a", encoding="utf-8") as stream:
+            stream.write("changed after preview\n")
+        with self.assertRaisesRegex(ValueError, "미리보기 후"):
+            freq.apply(self.lib(), req["id"], [item["id"]])
+        self.assertNotIn("example-skill", self.lib().nodes)
+
+    def test_skill_draft_broken_reference_blocks_preview(self):
+        req = self.prepared()
+        out = os.path.join(self.root, "inbox", req["id"], "out")
+        write(out, "skills/example-skill/SKILL.md",
+              "---\nname: example-skill\ndescription: Example workflow\n---\nRead [guide](references/missing.md).\n")
+        write(out, "plan.yaml", f"request: {req['id']}\ncreate:\n  - type: skill\n    path: skills/example-skill\n    uses: blog\n")
+        item = freq.preview(self.lib(), req["id"])["items"][0]
+        self.assertFalse(item["checked"])
+        self.assertIn("깨진 상대 참조", item["error"])
 
 
 if __name__ == "__main__":
