@@ -46,6 +46,7 @@ metadata:
 - **파일 등록** (메타 없는 파일에 `.meta.yaml` 쓰기): [references/meta-format.md](references/meta-format.md)
 - **하위 정리** (노드 아래 구조를 읽기 쉽게): `plan.yaml`의 `ops`. [references/tidy-ops.md](references/tidy-ops.md)
 - **구성 요소 나누기** (이미지 레퍼런스의 캐릭터·도형·구도 좌표와 설명): `plan.yaml`의 `components`. [references/components-format.md](references/components-format.md)
+- **받은 요청 없이 결과를 앱 미리보기에 올리기** (워커·사서가 등록·수정을 제안할 때): 라이브러리 밖 폴더에 `plan.yaml`과 메타·규칙 파일(원본은 옆에 두거나 `--src`)을 만든 뒤 `am request <폴더> [--node <대상 id>] [--src <원본>]` **한 명령만** 쓰세요. 요청 만들기 → 원본 → `out/` 복사 → `received`(앱 상단 'AI 결과 도착'에 보임) → 미리보기까지 하고 결과를 한 줄로 알려 줍니다. `inbox/`에 `request.json`을 직접 만들거나 `prepared`·`sent`에서 멈추면 사람 화면에 보이지 않습니다. 한 줄에 `오류 0개`가 아니면 결과를 고쳐 다시 만드세요.
 - **작업을 내 표준대로**: 해당 세트의 최종 규칙을 따르세요. 같은 이름의 세트 스킬이 설치돼 있으면 그 스킬이 이미 조립된 규칙입니다.
 
 ### 끝낼 때

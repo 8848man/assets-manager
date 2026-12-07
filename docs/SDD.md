@@ -98,7 +98,7 @@
 | `skills/assets-manager/` | 앱 번들 도구 스킬(SKILL.md + references/ + 설치 때 scripts/extract.py) | | |
 | `core/standards.py` | 작업 설명 → 맞는 세트 찾기(`find`, 결정적 점수: 제목·본문·규칙 값·붙은 스킬)·쓰기 없는 선택(`lookup`)·조립(`standard`, 맞는 것이 없으면 `global`) | `find`, `lookup`, `standard` | `engine`, `search.grams` |
 | `core/cli.py` | 명령줄 입구: `standard "<작업>" [--set] [--no-gate] [--json] [--lookup]`, `sets`, `assemble <id>`. `--lookup`은 선택된 표준과 후보만 반환. 그 밖의 명령은 `console.run`으로(`AM_ACTOR` 환경 변수 = 기록의 actor, 기본 `cli`) | `main` | `standards`, `console` |
-| `core/console.py` | `am` 노드 명령(v3.8): 보기(ls/show/find/standard), 바꾸기(inherit/use/unuse/set/unset/rename/new), undo, tidy 요청. 콘솔 탭·명령줄·AI 탭이 같은 명령을 쓴다 | `run`, `run_line`, `undo`, `HELP` | `engine`, `folder_requests`, `store`, `standards`, `tidy` |
+| `core/console.py` | `am` 노드 명령(v3.8): 보기(ls/show/find/standard), 바꾸기(inherit/use/unuse/set/unset/rename/new), undo, tidy 요청, 요청 준비(`request`, 리뷰 12-07 R1-A). 콘솔 탭·명령줄·AI 탭이 같은 명령을 쓴다 | `run`, `run_line`, `undo`, `HELP` | `engine`, `folder_requests`, `store`, `standards`, `tidy` |
 | `core/terminal.py` | AI 탭 터미널 세션(v3.8): Windows ConPTY(pywinpty)·POSIX pty, 출력 고리 버퍼, 긴 폴링 읽기, 크기 조절, 종료. `am` 실행 파일(`.assets/bin`), 라이브러리 `.claude/settings.json` 권한 합치기 | `start`, `Session`(`read`, `write`, `resize`, `close`), `close_all`, `write_shims`, `ensure_permissions` | `local_ai`(도구 경로), pywinpty(Windows) |
 | `core/export_cmd.py` | AI 대화창에 붙여넣는 내보내기 명령 (노드별: 요청 생성 / 일반: `@target`) | `build` | `folder_requests` |
 | `core/extract.py` | 기본 정적 값 추출(이미지·글·HTML/CSS·PDF), 렌더링을 켜면 HTML 계산 스타일·애니메이션 추가 | `extract`, `kind_of` | Pillow, (선택) PyMuPDF·`render_web` |
@@ -111,7 +111,7 @@
 | `ui/compare.html` · `compare.js` | 두 프롬프트 버전의 결과와 골든 샘플을 출처를 가리고 비교(Q87) | `candidate`, `shuffle` | 브라우저 FileReader·Web Crypto |
 | `src-tauri/src/main.rs` | 셸, `app/` 폴더 찾기, 사이드카 실행(`py` → `python` 순서), 종료 처리 | `find_app_dir`, `spawn_server` | tauri 2, tauri-plugin-drag 2 |
 | `defaults/` | 앱 번들 기본값 (`keys.yaml`, `targets.yaml`, `defaults.md`) — 라이브러리에 없으면 복사 | | |
-| `tests/` | 단위·통합 테스트 117개, 고정 자료 `tests/fixtures/` | `test_engine`, `test_v3`, `test_requests`, `test_v33`, `test_local_ai`, `test_skills`, `test_standards`, `test_console`, `test_components`, `test_v310`, `test_embed`, `test_render_web` | |
+| `tests/` | 단위·통합 테스트 123개, 고정 자료 `tests/fixtures/` | `test_engine`, `test_v3`, `test_requests`, `test_v33`, `test_local_ai`, `test_skills`, `test_standards`, `test_console`, `test_components`, `test_v310`, `test_embed`, `test_render_web` | |
 
 ## 5. 데이터 모델
 
@@ -243,6 +243,7 @@ prepare / new_request ──► package ──► (외부 AI) ──► receive_
 ```
 - `request.json.status`: prepared → sent → received → applied. `kind`: folder | drop | export.
 - `receive_zip(node)`: plan의 `request`가 있으면 그 요청으로, 없으면 새 요청(대상 = 놓은 노드). 메타·plan·규칙 md → `out/`, 원본 → `src/`.
+- 요청 준비 한 명령 `prepare_request(result_dir, node, srcs, target, note)` (`am request`, 리뷰 12-07 R1-A): 워커·사서가 받은 요청 없이 미리보기 요청을 만드는 유일한 입구. 결과 폴더(라이브러리 `inbox/` 밖)의 `plan.yaml`을 먼저 읽어 없음·문법 오류·없는 노드·모르는 대상이면 요청을 만들지 않고 멈춘다. 그다음 `new_request(kind=folder)` → `--src` 원본을 `src/`로 → 결과 폴더의 plan·메타·규칙 md·`skills/` 아래는 `out/`으로, 섞인 지원 원본 파일은 `src/`로 → (`target`이 있으면 `package`로 `prompt.md`) → `status: received`(+ `sent`·`received` 시각, `missing_declared`) → `auto_assign` → `preview`. 반환의 `line`(`result_line`)은 `<rid> · received · 항목 n개(종류별), 체크 n개 · 오류 n개 · 원본 n개(빠짐 n) — 앱 상단 'AI 결과 도착'에서 확인`. UI 상단 버튼은 `received`만 보여 주므로(§11) `prepared`·`sent`에서 멈추지 않는 것이 핵심이다. 미리보기 오류가 있어도 요청은 남기고 `am`은 코드 2로 오류 항목을 나열한다.
 - `preview`: `@target`을 요청 노드로 풀기. create(형식·id 중복·지문 중복·원본 유무), update(add / overwrite[기본 꺼짐, impact 계산] / same), relation. `depends_on`으로 생성 항목에 딸린 항목 표시.
 - 짝 맞추기: 메타 `file` 이름 → 원래 경로 이름 → `assign` → `auto_assign`(종류별로 빠진 것 1개 + 남은 파일 1개).
 - 자동 연결(`auto_links`, Q70-C, v3.4 수정): 노드에 놓은 결과는 AI가 연결을 비워도 생성 항목마다 `link` 항목을 붙인다. 새 원칙 → 놓은 노드가 `uses`로 붙임(기본값 아래면 `child_of`), 부품 원칙에 놓은 새 세트 → 그 세트가 원칙을 `uses`(`uses_target`), 그 밖의 새 규칙 노드 → `inherits`에 대상 추가(`_defaults` 제거), 세트 아래 산출물 → 적용 때 `set` 지정(링크 생략), 레퍼런스 아래 비규칙 → `variant_of`, 그 밖 → `child_of`(정보 엣지). 빈 공간에 놓아 대상이 없으면 UI가 대상을 물어 `set_target`으로 다시 미리보기.
@@ -286,7 +287,7 @@ prepare / new_request ──► package ──► (외부 AI) ──► receive_
 - **AI가 부르게 하기** `skills.caller_apply`: 도구 스킬(경로를 채운 SKILL.md)을 개인 `~/.claude/skills`·`~/.agents/skills`에 설치, 또는 `~/.claude/CLAUDE.md`·`~/.codex/AGENTS.md`에 `<!-- assets-manager:start -->…end` 블록 한 줄. 블록 밖은 건드리지 않는다.
 
 ### 6.11 콘솔과 AI 탭 (v3.8, Q79-A·Q80-A)
-- **`am` 명령** `console.run(root, argv, actor)` → `{code, output, changed}`. 쓰기마다: `store.backup_sync(checked_at="콘솔 명령 전 확인")`(그때까지의 변경을 이름 없이 기록) → 바뀔 파일의 이전 내용을 `.assets/console/undo.jsonl`에 한 줄로(새 파일은 `null`) → `folder_requests._rewrite_frontmatter`/`_set_rule`로 키 단위 쓰기(본문·키 순서 유지) → `history/drops.jsonl`에 `{kind: console, actor, line, changed}` → `backup_sync("콘솔: <명령>")`(이 명령의 변경과 기록 한 줄만, 0.16.3). `inherit`는 쓴 뒤 `sources`로 순환을 확인하고 순환이면 곧바로 되돌린다. `use`는 원칙·스킬만 받는다(세트는 `inherit`). `new set`은 `global`이 있으면 기본으로 상속. `undo`는 스택 맨 위를 되돌린다(만든 파일은 지움, 그 전에 보관).
+- **`am` 명령** `console.run(root, argv, actor)` → `{code, output, changed}`. 쓰기마다: `store.backup_sync(checked_at="콘솔 명령 전 확인")`(그때까지의 변경을 이름 없이 기록) → 바뀔 파일의 이전 내용을 `.assets/console/undo.jsonl`에 한 줄로(새 파일은 `null`) → `folder_requests._rewrite_frontmatter`/`_set_rule`로 키 단위 쓰기(본문·키 순서 유지) → `history/drops.jsonl`에 `{kind: console, actor, line, changed}` → `backup_sync("콘솔: <명령>")`(이 명령의 변경과 기록 한 줄만, 0.16.3). `inherit`는 쓴 뒤 `sources`로 순환을 확인하고 순환이면 곧바로 되돌린다. `use`는 원칙·스킬만 받는다(세트는 `inherit`). `new set`은 `global`이 있으면 기본으로 상속. `undo`는 스택 맨 위를 되돌린다(만든 파일은 지움, 그 전에 보관). `request <결과 폴더> [--node] [--src ...] [--target] [--note]`는 노드를 바꾸지 않고 `folder_requests.prepare_request`(§6.5)로 `received` 요청을 만든 뒤 결과 한 줄을 출력한다(기록·커밋 없음, `inbox/`는 Git 제외).
 - **입구 세 곳이 같은 명령**: 콘솔 탭(`POST /api/console`, actor `user`), 명령줄(`cli.py <명령>`·`.assets/bin/am`, actor `cli`), AI 탭(PATH 앞에 `.assets/bin`, `AM_ACTOR=ai-tab`).
 - **AI 탭** `terminal.start(root, tool)`: `local_ai.status`의 경로로 Claude Code·Codex를 pty에서 띄운다(Windows `.cmd`는 `cmd /c`). 작업 폴더 = 라이브러리 루트, `TERM=xterm-256color`. 출력은 UTF-8 증분 디코딩 후 세션 버퍼(최대 40만 자, 넘치면 앞을 버리고 `base` 오프셋을 올림). `read(since, wait)`는 새 출력이 올 때까지 최대 `wait`초 기다리는 긴 폴링. 동시에 `MAX_AI = 1`개. 입력이 `IDLE_HINT`(30분) 없으면 UI가 닫기를 묻는다. 서버 종료(`/api/shutdown`, atexit, Ctrl+C) 때 모두 종료.
 - **권한** `terminal.ensure_permissions`: 서버 시작·AI 탭 시작 때 `.claude/settings.json`의 `permissions.allow`에 `Bash(am)` `Bash(am *)` `Bash(python|py app/core/cli.py *)`, `deny`에 `Edit(./sets/**)` `Edit(./principles/**)` `Edit(./skills/**)` `Edit(./history/**)` `Edit(./index.md)` `Edit(./graph.json)`을 없는 것만 더한다. 사용자 항목은 그대로, JSON이 깨져 있으면 손대지 않는다. (`inbox/<rid>/out/` 아래 쓰기는 막지 않는다 — 기존 요청 흐름.)
@@ -452,7 +453,7 @@ python -m unittest discover -s app/tests      # 라이브러리 루트에서
 |---|---|
 | `test_engine.py` | 기본값 복사, 다중 상속, 순환, 동의어, 지시문, 결정성, 덜어내기 3단계, 민감도, 변경 감지, index |
 | `test_v3.py` | 우선순위·점검, 미등록·작성, 가져오기, 히스토리, 버전·휴지통·Git, 자동 커밋 메시지(분류·이름·이름 변경·출처·확인 시점), 루트 문서("기타")는 자동 커밋 제외·설정 파일은 커밋, 원격 상태·올리기(원격 없음, 앞선 수, 성공, 원격이 앞서면 강제 없이 실패), 기본값 업데이트, fresh |
-| `test_requests.py` | 폴더 요청: 준비, 시트·묶음, 결과 미리보기·적용, 덮어쓰기, 잘못된 plan, 스킬 create·요청 목록·조율자 승인 차단·미리보기 뒤 변경·깨진 참조 차단 |
+| `test_requests.py` | 폴더 요청: 준비, 시트·묶음, 결과 미리보기·적용, 덮어쓰기, 잘못된 plan, 스킬 create·요청 목록·조율자 승인 차단·미리보기 뒤 변경·깨진 참조 차단, `am request` 한 명령(received·결과 한 줄·섞인 원본 → src·적용 왕복, `--src`·`--target`·오류 항목 코드 2, plan 없음·문법 오류·없는 노드·inbox 안 폴더는 요청을 남기지 않음) |
 | `test_v33.py` | 검색, 참고 예시·덜어내기, stage 선택지, commit(산출물·원본·변형·골든·승격·되돌리기), 요청 없는 zip·`@target`·짝 맞추기, 내보내기 명령, RAG, MCP(stdio 실제 프로세스), 노드 종류별 자동 연결, 개발 착수 프리셋 조립(`app/` 상위에 라이브러리 `principles/`·`sets/`가 있으면 실제 프리셋, 없으면 `tests/fixtures/dev-presets/` 사본), `uses` 조립 순서, 하위 정리 왕복(프롬프트 동일·쓰이는 노드 휴지통 거부·값 변경 감지), 승인 게이트·작업 대기 끝 단락 |
 | `test_local_ai.py` | 로컬 AI 도구: 찾기(직접 경로)·버전·연결 시험, 실행 → 결과 파일 → 정리 미리보기, 결과 파일이 없으면 failed, Codex 읽기 전용 인자·표준 출력 plan과 인라인 파일의 요청 경로 검사. 가짜 도구 사용 |
 | `test_skills.py` | 도구 스킬 설치(다시 해도 같음), 세트 → 스킬 컴파일(이식 가능한 프런트매터·결정성), 내보내기·고친 흔적 감지·제거, 다른 스킬은 덮어쓰지 않고 읽기만 |

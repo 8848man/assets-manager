@@ -38,7 +38,7 @@
 ## 명령
 ```
 # 라이브러리 루트(app의 상위)에서
-python -m unittest discover -s app/tests     # 테스트 (121개, Windows에서는 POSIX pty 2개 건너뜀)
+python -m unittest discover -s app/tests     # 테스트 (123개, Windows에서는 POSIX pty 2개 건너뜀)
 python app/core/server.py                    # 서버 → http://127.0.0.1:8765
 python app/core/extract.py <파일>             # 결정적 값 추출
 python app/core/rag.py                       # RAG JSONL 내보내기
@@ -46,6 +46,7 @@ python app/core/mcp_server.py                # MCP 서버 (stdio)
 python app/core/cli.py standard "<작업>"        # 작업에 맞는 표준 조립 (다른 AI가 부르는 입구)
 python app/core/cli.py standard "<작업>" --lookup  # 파일을 만들지 않고 선택된 표준과 후보만 조회
 python app/core/cli.py help                  # am 노드 명령 (서버 실행 뒤에는 .assets/bin/am 으로도)
+python app/core/cli.py request <결과 폴더> --node <id>  # 미리보기 요청 준비(received까지). 워커·사서는 이 명령으로만 만든다
 cd app && npm run dev                        # 데스크톱 앱 (Rust ≥ 1.90)
 cd app && npm run test                       # 테스트 (app 안에서, 위 unittest와 같음)
 cd app && npm run server                     # 서버 (app 안에서)

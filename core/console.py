@@ -44,6 +44,11 @@ HELP = """am — Assets Manager 노드 명령
 
   큰 정리
     am tidy <id>                               하위 정리 요청 만들기 (앱의 정리 창에서 미리 보고 반영)
+
+  요청 준비 (워커·사서가 미리보기 요청을 만드는 유일한 방법)
+    am request <결과 폴더> [--node <id>] [--src <파일·폴더> ...] [--target <대상>] [--note <메모>]
+                                               plan.yaml이 든 폴더로 요청 만들기 → 원본 → out/ 복사 → 보냄
+                                               → received(앱 상단 'AI 결과 도착'에 보임) → 미리보기 → 결과 한 줄
 """
 
 
@@ -417,7 +422,49 @@ def _dispatch(root: str, argv: list[str], actor: str, line: str) -> list[str] | 
             print(f"  - {d['message']}")
         return None
 
+    if cmd == "request":
+        return _request(lib, args)
+
     raise AmError(f"모르는 명령입니다: {cmd}  (am help)")
+
+
+REQUEST_USAGE = "am request <결과 폴더> [--node <id>] [--src <파일·폴더> ...] [--target <대상>] [--note <메모>]"
+
+
+def _request(lib: Library, args: list[str]) -> None:
+    """요청 준비 한 명령 (리뷰 12-07 R1-A): 만들기 → 원본 → out/ 복사 → 보냄(received) → 미리보기 → 결과 한 줄."""
+    import folder_requests as freq
+    opts: dict = {"node": None, "target": None, "note": "", "src": []}
+    pos: list[str] = []
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("--node", "--target", "--note", "--src"):
+            if i + 1 >= len(args):
+                raise AmError(f"{a} 뒤에 값이 없습니다. {REQUEST_USAGE}")
+            if a == "--src":
+                opts["src"].append(args[i + 1])
+            else:
+                opts[a[2:]] = args[i + 1]
+            i += 2
+        else:
+            pos.append(a)
+            i += 1
+    if len(pos) != 1:
+        raise AmError(REQUEST_USAGE)
+    try:
+        res = freq.prepare_request(lib, pos[0], opts["node"], opts["src"], opts["target"], opts["note"])
+    except (ValueError, KeyError, OSError, yaml.YAMLError) as e:
+        raise AmError(f"요청을 만들지 못했습니다: {e}") from e
+    print(res["line"])
+    pv = res["preview"]
+    problems = list(pv.get("errors") or []) + [f"{it.get('path') or it.get('node') or it['id']}: {it['error']}"
+                                               for it in pv.get("items") or [] if it.get("error")]
+    for p in problems:
+        print(f"  - {p}")
+    if problems:
+        raise AmError(f"미리보기에 오류 {len(problems)}개가 있습니다. 요청 {res['request']}은 앱에 보이지만 결과를 고쳐 다시 만드세요")
+    return None
 
 
 def undo(root: str) -> dict | None:
