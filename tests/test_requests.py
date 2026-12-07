@@ -142,6 +142,61 @@ relations:
         freq.apply(self.lib(), req["id"], [ow["id"]])
         self.assertEqual(self.lib().nodes["blog"]["rules"]["tone"]["value"], "단호")
 
+    def _result_dir(self, plan, files):
+        d = os.path.join(self.drop, "result")
+        write(d, "plan.yaml", plan)
+        for rel, text in files.items():
+            write(d, rel, text)
+        return d
+
+    def test_am_request_reaches_received_and_previews(self):
+        """리뷰 12-07 R1-A: 한 명령으로 만들기 → 원본 → out/ → received → 미리보기 → 결과 한 줄."""
+        import console
+        d = self._result_dir("summary: 등록\ncreate:\n  - { path: image/a.meta.yaml, reason: 새 아이콘 }\n",
+                             {"image/a.meta.yaml": "id: dev-icon\ntype: image\ntitle: 아이콘\nfile: a.png\n"})
+        Image.new("RGB", (20, 20), (1, 2, 3)).save(os.path.join(d, "a.png"))  # 결과 폴더에 섞인 원본 → src/
+        r = console.run(self.root, ["request", d, "--node", "blog", "--note", "워커 결과"], "cli")
+        self.assertEqual(r["code"], 0, r["output"])
+        first = r["output"].splitlines()[0]
+        self.assertIn("received", first)
+        self.assertIn("오류 0개", first)
+        self.assertIn("AI 결과 도착", first)
+        lst = freq.list_requests(self.root)
+        self.assertEqual((lst[0]["status"], lst[0]["kind"], lst[0]["node"], lst[0]["files"]), ("received", "folder", "blog", 1))
+        rid = lst[0]["id"]
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "inbox", rid, "out", "image", "a.meta.yaml")))
+        self.assertFalse(os.path.exists(os.path.join(self.root, "inbox", rid, "out", "a.png")))
+        pv = freq.preview(self.lib(), rid)
+        c0 = next(i for i in pv["items"] if i["id"] == "c0")
+        self.assertEqual((c0["checked"], c0["src"]), (True, "a.png"))
+        freq.apply(self.lib(), rid, [i["id"] for i in pv["items"] if i["checked"]])
+        self.assertIn("dev-icon", self.lib().nodes)
+
+    def test_am_request_src_target_and_errors(self):
+        import console
+        d = self._result_dir("create:\n  - { path: image/a.meta.yaml }\nupdate:\n  - node: nope\n    set_rules: {tone: x}\n",
+                             {"image/a.meta.yaml": "id: dev-icon\ntype: image\ntitle: 아이콘\nfile: a.png\n"})
+        r = console.run(self.root, ["request", d, "--src", self.folder, "--target", "codex"], "cli")
+        self.assertEqual(r["code"], 2)  # 오류 항목이 있으면 실패로 알리되 요청은 화면에 남는다
+        self.assertIn("오류 1개", r["output"].splitlines()[0])
+        self.assertIn("nope", r["output"])
+        req = freq._load(self.root, freq.list_requests(self.root)[0]["id"])
+        self.assertEqual((req["status"], req["target"]), ("received", "codex"))
+        self.assertTrue(os.path.isfile(os.path.join(self.root, "inbox", req["id"], "package", "prompt.md")))
+        self.assertEqual({f["name"] for f in req["files"]}, {"a.png", "b.png", "same.png", "style.css"})
+        # 만들기 전에 멈추는 경우: plan 없음, 문법 오류, 없는 노드, inbox 안 폴더 — 요청을 남기지 않는다
+        n = len(freq.list_requests(self.root))
+        bad = os.path.join(self.drop, "bad")
+        write(bad, "x.txt", "x")
+        self.assertIn("plan.yaml이 없습니다", console.run(self.root, ["request", bad], "cli")["output"])
+        write(bad, "plan.yaml", "create: [\n")
+        self.assertEqual(console.run(self.root, ["request", bad], "cli")["code"], 2)
+        self.assertEqual(console.run(self.root, ["request", d, "--node", "none"], "cli")["code"], 2)
+        inside = os.path.join(self.root, "inbox", req["id"], "out")
+        self.assertIn("inbox/ 밖", console.run(self.root, ["request", inside], "cli")["output"])
+        self.assertEqual(console.run(self.root, ["request"], "cli")["code"], 2)
+        self.assertEqual(len(freq.list_requests(self.root)), n)
+
     def test_bad_plan_reported(self):
         req = self.prepared()
         out = os.path.join(self.root, "inbox", req["id"], "out")

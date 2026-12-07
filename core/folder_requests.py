@@ -530,6 +530,98 @@ def receive_zip(lib: Library, data: bytes, node_id: str | None = None) -> str:
     return rid
 
 
+def prepare_request(lib: Library, result_dir: str, node_id: str | None = None, srcs: list[str] | None = None,
+                    target: str | None = None, note: str = "") -> dict:
+    """요청 준비 한 명령 (`am request`, 리뷰 12-07 R1-A). 워커·사서가 미리보기 요청을 만드는 유일한 입구.
+
+    만들기 → 원본(src/) → 결과 폴더를 out/에 복사 → 보냄(+ 대상이 있으면 prompt.md) → received → 미리보기.
+    사람 화면의 'AI 결과 도착' 버튼은 `received`만 보이므로 반드시 received까지 간다.
+    결과 폴더의 plan.yaml·*.meta.yaml·규칙 md·skills/ 아래는 out/으로, 그 밖의 지원 파일은 원본(src/)으로 넣는다.
+    """
+    result_dir = os.path.abspath(result_dir)
+    plan_path = os.path.join(result_dir, "plan.yaml")
+    if not os.path.isfile(plan_path):
+        raise ValueError(f"결과 폴더에 plan.yaml이 없습니다: {result_dir}")
+    with open(plan_path, encoding="utf-8-sig") as f:
+        plan = yaml.safe_load(f) or {}  # 문법 오류면 요청을 만들기 전에 멈춘다
+    if not isinstance(plan, dict):
+        raise ValueError("plan.yaml 최상위가 매핑이 아닙니다")
+    inbox = os.path.abspath(os.path.join(lib.root, INBOX))
+    if os.path.splitdrive(inbox)[0].lower() == os.path.splitdrive(result_dir)[0].lower() \
+            and os.path.commonpath([inbox, result_dir]) == inbox:
+        raise ValueError("결과 폴더는 inbox/ 밖에 두세요 (inbox/<rid>/out/은 이 명령이 채웁니다)")
+    if node_id and node_id not in lib.nodes:
+        raise KeyError(f"노드 없음: {node_id}")
+    if target and target not in lib.targets:
+        raise KeyError(f"알 수 없는 대상: {target}")
+    srcs = list(srcs or [])
+    for p in srcs:
+        if not os.path.exists(p):
+            raise ValueError(f"원본 경로가 없습니다: {p}")
+    # 1. 만들기
+    req = new_request(lib, node_id, kind="folder", status="prepared")
+    rid = req["id"]
+    hashes = library_hashes(lib)
+    # 2. 원본
+    for rel, full in collect(srcs):
+        if os.path.splitext(rel)[1].lower() in SUPPORTED:
+            with open(full, "rb") as f:
+                add_src(lib, req, os.path.basename(rel), f.read(), hashes)
+        else:
+            req["skipped"].append(rel)
+    # 3. 결과 → out/ (원본 파일이 섞여 있으면 src/로)
+    out = os.path.join(_rdir(lib.root, rid), "out")
+    copied = 0
+    for rel, full in collect([result_dir]):
+        parts = rel.split("/")[1:]  # collect는 폴더 이름부터 돌려준다
+        if not parts:
+            continue
+        name = parts[-1]
+        with open(full, "rb") as f:
+            raw = f.read()
+        is_rule = name.endswith(".md") and bool(FRONTMATTER.match(raw.decode("utf-8", "replace").lstrip("﻿")))
+        in_skill = parts[0] == "skills"  # 스킬 create는 폴더째 out/에 있어야 한다
+        if parts == ["plan.yaml"] or name.endswith(".meta.yaml") or is_rule or in_skill:
+            dst = os.path.join(out, *parts)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            with open(dst, "wb") as f:
+                f.write(raw)
+            copied += 1
+        elif os.path.splitext(name)[1].lower() in SUPPORTED:
+            add_src(lib, req, name, raw, hashes)
+        else:
+            req["skipped"].append("/".join(parts))
+    _save(lib.root, req)
+    # 4. 보냄 → received (사람 화면에 보이는 상태)
+    if target:
+        package(lib, rid, target, note)
+        req = _load(lib.root, rid)
+    now = store.now()
+    req.update({"status": "received", "sent": req.get("sent") or now, "received": now,
+                "missing_declared": plan.get("missing") or []})
+    if note:
+        req["note"] = note
+    _save(lib.root, req)
+    # 5. 미리보기
+    auto_assign(lib, rid)
+    pv = preview(lib, rid)
+    return {"request": rid, "copied": copied, "preview": pv, "line": result_line(pv)}
+
+
+def result_line(pv: dict) -> str:
+    """미리보기 결과 한 줄: 요청 id · 상태 · 항목 수 · 오류 · 원본."""
+    req, items = pv["request"], pv.get("items") or []
+    kinds: dict[str, int] = {}
+    for i in items:
+        kinds[i["kind"]] = kinds.get(i["kind"], 0) + 1
+    detail = ", ".join(f"{k} {v}" for k, v in sorted(kinds.items())) or "없음"
+    errs = sum(1 for i in items if i.get("error")) + len(pv.get("errors") or [])
+    missing = sum(1 for i in items if i.get("missing_original"))
+    line = (f"{req['id']} · {req['status']} · 항목 {len(items)}개({detail}), 체크 {sum(1 for i in items if i.get('checked'))}개"
+            f" · 오류 {errs}개 · 원본 {len(req.get('files') or [])}개" + (f"(빠짐 {missing})" if missing else ""))
+    return line + (" — 앱 상단 'AI 결과 도착'에서 확인" if req["status"] == "received" else "")
+
+
 def attach(lib: Library, rid: str, items: list[tuple[str, bytes]]) -> dict:
     """결과 확인 중에 원본 여러 개를 한 번에 놓기 → 짝 맞추기 (이름 → 종류별 하나 남음 → 직접 선택)."""
     req = _load(lib.root, rid)
