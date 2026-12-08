@@ -1,6 +1,6 @@
 # Assets Manager — 소프트웨어 설계 문서 (SDD)
 
-앱 버전 0.16.8 · 기획서 v3.3(+14A~14N) 기준 · 2026-12-04
+앱 버전 0.16.8 · 기획서 v3.3(+14A~14N) 기준 · 2026-12-08
 
 > 이 문서는 **구현의 지도**다. "왜 이렇게 정했나"는 기획서(`../../assets_manager_기획서_v3.3.md`)에 있고, 결정마다 `Qnn` 번호로 연결된다. 코드를 바꾸면 이 문서의 해당 절도 함께 고친다.
 
@@ -468,6 +468,7 @@ UI는 자동 테스트가 없다. 변경 후 브라우저 모드(`start.bat brow
 
 ## 13. 실행과 배포
 
+- PR CI(`.github/workflows/ci.yml`): `main` 대상 PR마다 Windows에서 `package-lock.json`의 `npm ci`와 `requirements.txt`의 pip 의존성을 설치하고, Rust `cargo check --locked`(typecheck) → `npm test`(Python unittest) → `npm run build`(Tauri 데스크톱 빌드)를 실행한다. JavaScript UI는 빌드 단계 없이 정적 파일로 포함된다. CI의 `Typecheck, test, build` 성공 검사는 브랜치 보호에서 필수 검사로 지정할 수 있다.
 - 뜻 검색(선택, v3.11): `requirements.txt`에 넣지 않는다. 설정의 버튼이 서버를 돌리는 Python에 `onnxruntime`·`tokenizers`를 설치하고 모델(약 135MB)을 사용자 캐시 폴더에 받는다.
 - HTML 렌더링(선택, Q88): `requirements.txt`에 넣지 않는다. 설정 버튼에서만 `playwright`와 Chromium을 설치한다. 실제 브라우저 추출은 이 PC에서 선택 기능을 켠 경우에만 실행한다.
 - `start.bat`(라이브러리 루트): Python 확인 → 패키지 설치(최초) → (선택) AI 탭용 `pywinpty` 설치, 실패해도 계속 → 8765 포트의 이전 서버 정리 → 빌드된 exe / `npm run dev` / 브라우저 모드. exe가 `app/ui/` 파일보다 오래됐으면 내장된 화면이 낡은 것으로 보고 exe 대신 현재 서버가 화면을 제공하는 브라우저 모드로 연다. `start.bat build`로 exe를 갱신한다. 메시지는 영문만(cmd 한글 파싱 문제).
