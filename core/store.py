@@ -183,10 +183,12 @@ def _git(root: str, *args, timeout=20, env: dict | None = None) -> subprocess.Co
 def git_status(root: str) -> dict:
     if not shutil.which("git"):
         return {"available": False}
-    r = _git(root, "rev-parse", "--show-toplevel")
-    top = os.path.normcase(os.path.abspath(r.stdout.strip())) if r.returncode == 0 else None
-    return {"available": True, "repo": top == os.path.normcase(os.path.abspath(root)),
-            "inside_other": bool(top) and top != os.path.normcase(os.path.abspath(root))}
+    # Git's reported absolute path can use a different Windows spelling for the
+    # same directory (for example a short name or junction). The prefix is
+    # relative to cwd, so an empty value identifies the repository root.
+    r = _git(root, "rev-parse", "--show-prefix")
+    return {"available": True, "repo": r.returncode == 0 and not r.stdout.strip(),
+            "inside_other": r.returncode == 0 and bool(r.stdout.strip())}
 
 
 def _staged(root: str) -> list[tuple[str, str, str | None]]:

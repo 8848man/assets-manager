@@ -1,6 +1,6 @@
 # Assets Manager — 소프트웨어 설계 문서 (SDD)
 
-앱 버전 0.16.8 · 기획서 v3.3(+14A~14N) 기준 · 2026-12-08
+앱 버전 0.16.9 · 기획서 v3.3(+14A~14N) 기준 · 2026-12-09
 
 > 이 문서는 **구현의 지도**다. "왜 이렇게 정했나"는 기획서(`../../assets_manager_기획서_v3.3.md`)에 있고, 결정마다 `Qnn` 번호로 연결된다. 코드를 바꾸면 이 문서의 해당 절도 함께 고친다.
 
@@ -337,6 +337,7 @@ prepare / new_request ──► package ──► (외부 AI) ──► receive_
 로더 제외 목록: `engine.SKIP_DIRS`(`app`, `history`, `inbox`, 숨김 폴더). Git 제외 목록: `store.GITIGNORE_LINES`(없는 줄만 자동 추가).
 
 라이브러리 자동 커밋 메시지 (0.14.1, `store.commit_message`): `git add -A` 뒤 스테이징된 변경 목록(`_staged`, `status --porcelain=v1 -z`의 인덱스 열)으로 만든다.
+- 저장소 루트 판정(0.16.9): `git_status`는 절대 경로의 Windows 표기 차이에 영향받지 않도록 `git rev-parse --show-prefix`가 빈 값인지 확인한다. 하위 폴더에서는 빈 값이 아니므로 상위 저장소 안에 있음을 구분한다.
 - 커밋 대상 (0.16.3, ISSUE-032·033): 분류가 "기타"인 파일(기획서·`AGENTS.md`·`start.bat` 같은 사람이 쓰는 루트 문서)은 `_unstage`로 스테이징에서 빼고(파일은 그대로) `git_commit` 결과의 `skipped`로 돌려준다. 사람이 직접 커밋한다. 앱이 관리하는 루트 파일 `.gitignore`·`.claude/settings.json`은 "설정" 분류로 커밋한다.
 - 제목: `[앱 동작 문구 — ]분류 동작 · …: 이름1, 이름2, 이름3 외 N개`. 분류는 앞 폴더 기준 `COMMIT_AREAS`(규칙·레퍼런스·산출물·스킬·기본값·드롭 기록·기록·노드 배치, 나머지는 기타), 동작은 추가·수정·삭제·이름 변경. 이름은 노드 id에 가깝게(확장자·`.meta.yaml` 제거, 스킬은 폴더 이름). `layout.json`은 "노드 배치 저장", `history/drops.jsonl`은 "드롭 기록"으로 이름 없이 쓴다.
 - 본문: 파일마다 `동작 경로` 한 줄(최대 50줄) + `출처: 폴더 변경 감지[ (확인 시점)] | 앱 동작`.
@@ -452,7 +453,7 @@ python -m unittest discover -s app/tests      # 라이브러리 루트에서
 | 파일 | 다루는 것 |
 |---|---|
 | `test_engine.py` | 기본값 복사, 다중 상속, 순환, 동의어, 지시문, 결정성, 덜어내기 3단계, 민감도, 변경 감지, index |
-| `test_v3.py` | 우선순위·점검, 미등록·작성, 가져오기, 히스토리, 버전·휴지통·Git, 자동 커밋 메시지(분류·이름·이름 변경·출처·확인 시점), 루트 문서("기타")는 자동 커밋 제외·설정 파일은 커밋, 원격 상태·올리기(원격 없음, 앞선 수, 성공, 원격이 앞서면 강제 없이 실패), 기본값 업데이트, fresh |
+| `test_v3.py` | 우선순위·점검, 미등록·작성, 가져오기, 히스토리, 버전·휴지통·Git, 첫 커밋 뒤 저장소 루트 재인식, 자동 커밋 메시지(분류·이름·이름 변경·출처·확인 시점), 루트 문서("기타")는 자동 커밋 제외·설정 파일은 커밋, 원격 상태·올리기(원격 없음, 앞선 수, 성공, 원격이 앞서면 강제 없이 실패), 기본값 업데이트, fresh |
 | `test_requests.py` | 폴더 요청: 준비, 시트·묶음, 결과 미리보기·적용, 덮어쓰기, 잘못된 plan, 스킬 create·요청 목록·조율자 승인 차단·미리보기 뒤 변경·깨진 참조 차단, `am request` 한 명령(received·결과 한 줄·섞인 원본 → src·적용 왕복, `--src`·`--target`·오류 항목 코드 2, plan 없음·문법 오류·없는 노드·inbox 안 폴더는 요청을 남기지 않음) |
 | `test_v33.py` | 검색, 참고 예시·덜어내기, stage 선택지, commit(산출물·원본·변형·골든·승격·되돌리기), 요청 없는 zip·`@target`·짝 맞추기, 내보내기 명령, RAG, MCP(stdio 실제 프로세스), 노드 종류별 자동 연결, 개발 착수 프리셋 조립(`app/` 상위에 라이브러리 `principles/`·`sets/`가 있으면 실제 프리셋, 없으면 `tests/fixtures/dev-presets/` 사본), `uses` 조립 순서, 하위 정리 왕복(프롬프트 동일·쓰이는 노드 휴지통 거부·값 변경 감지), 승인 게이트·작업 대기 끝 단락 |
 | `test_local_ai.py` | 로컬 AI 도구: 찾기(직접 경로)·버전·연결 시험, 실행 → 결과 파일 → 정리 미리보기, 결과 파일이 없으면 failed, Codex 읽기 전용 인자·표준 출력 plan과 인라인 파일의 요청 경로 검사. 가짜 도구 사용 |
@@ -462,7 +463,7 @@ python -m unittest discover -s app/tests      # 라이브러리 루트에서
 | `test_v310.py` | 이미지 키(Q82-A): 규칙 단락·spec·ref check·우선순위 문장 없음, ImageGen판(chatgpt_web)·요청서판(claude_desktop·codex), 차트·도식 참조와 SVG·코드 금지, 비슷한 원본 양방향·중복·원본 없는 것 제외, 원본 없음 경고, 덜어내기(비슷한 원본 먼저, 글·시트 변환 없음), 이미지 키 없으면 단락 없음, 옛 기본값 대비·사용자 `image: true` 키, 결정성 |
 | `test_embed.py` | 뜻 검색(가짜 인코더): 꺼져 있으면 키워드 검색 그대로·인코더 안 부름, 켜면 낱말이 안 겹쳐도 뜻으로 찾고 관계없는 것은 뺌·결정성, 벡터 캐시·바뀐 조각만 다시 계산·`index`의 정리, 참고 예시에 반영, 인코더 오류 시 키워드로, 모델 없으면 켜도 키워드 |
 | `test_console.py` | `am` set·unset·undo(본문 보존), 명령 전 변경과 명령 변경을 따로 커밋(출처·이름), use·inherit·순환 거부, new·rename·기록의 actor, 오류, 명령줄 연결(`cli.py set`·`standard`), 파일 서명, `.claude/settings.json` 합치기(사용자 항목 유지·깨진 JSON 보존), `am` 실행 파일, POSIX pty 세션(환경·한글 입출력·1개 제한·종료) |
-| `test_render_web.py` | Chromium 렌더링은 기본 꺼짐이고 설정에서 켜고 끌 수 있음, Playwright 버전과 맞는 Chromium이 없으면 준비 안 됨 + 다시 받으라는 `reason`, 실행 성공은 기억(headless로 한 번만 띄움), 꺼져 있으면 HTML 추출이 브라우저를 띄우지 않음 (브라우저는 모의) |
+| `test_render_web.py` | Chromium 렌더링은 기본 꺼짐이고 설정에서 켜고 끌 수 있음, Playwright 버전과 맞는 Chromium이 없으면 준비 안 됨 + 다시 받으라는 `reason`, 실행 성공은 기억(headless로 한 번만 띄움), 꺼져 있으면 HTML 추출이 브라우저를 띄우지 않음 (선택형 Playwright 패키지 없이도 브라우저와 import를 모의) |
 
 UI는 자동 테스트가 없다. 변경 후 브라우저 모드(`start.bat browser`)로 확인한다.
 
