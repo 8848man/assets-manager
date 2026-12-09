@@ -3,11 +3,21 @@ import os
 import shutil
 import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "core"))
 import render_web  # noqa: E402
+
+
+def mock_playwright(pw):
+    """Importable Playwright stub; the optional package is absent in clean CI."""
+    package = types.ModuleType("playwright")
+    package.__path__ = []
+    api = types.ModuleType("playwright.sync_api")
+    api.sync_playwright = lambda: pw
+    return patch.dict(sys.modules, {"playwright": package, "playwright.sync_api": api})
 
 
 class RenderWebTests(unittest.TestCase):
@@ -35,7 +45,8 @@ class RenderWebTests(unittest.TestCase):
             def __exit__(self, *a): return False
 
         render_web._READY.clear()
-        with patch("playwright.sync_api.sync_playwright", return_value=PW()), \
+        with mock_playwright(PW()), \
+                patch.object(render_web.importlib.util, "find_spec", return_value=True), \
                 patch.object(render_web, "_playwright_version", return_value="9.9.9"):
             render_web.set_enabled(self.root, True)
             st = render_web.status(self.root)
@@ -62,7 +73,8 @@ class RenderWebTests(unittest.TestCase):
             def __exit__(self, *a): return False
 
         render_web._READY.clear()
-        with patch("playwright.sync_api.sync_playwright", return_value=PW()), \
+        with mock_playwright(PW()), \
+                patch.object(render_web.importlib.util, "find_spec", return_value=True), \
                 patch.object(render_web, "_playwright_version", return_value="9.9.8"):
             self.assertTrue(render_web.status(self.root)["ready"])
             self.assertTrue(render_web.status(self.root)["ready"])

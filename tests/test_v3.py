@@ -206,6 +206,7 @@ class V3Test(unittest.TestCase):
     @unittest.skipUnless(shutil.which("git"), "git 없음")
     def test_git_auto_commit_message(self):
         store.backup_sync(self.lib())  # 첫 기록 (기본값 복사 등)
+        self.assertTrue(store.git_status(self.root)["repo"])  # 첫 커밋 뒤에도 임시 저장소 루트를 인식
         rule(self.root, "sets/a.md", "a", None, "  tone: x\n")
         store.backup_sync(self.lib())
         log =subprocess.run(["git", "log", "-1", "--format=%s%n%b"], cwd=self.root, capture_output=True, text=True,
