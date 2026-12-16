@@ -1,6 +1,6 @@
 # Assets Manager — 소프트웨어 설계 문서 (SDD)
 
-앱 버전 0.16.9 · 기획서 v3.3(+14A~14N) 기준 · 2026-12-09
+앱 버전 0.16.10 · 기획서 v3.3(+14A~14N) 기준 · 2026-12-16
 
 > 이 문서는 **구현의 지도**다. "왜 이렇게 정했나"는 기획서(`../../assets_manager_기획서_v3.3.md`)에 있고, 결정마다 `Qnn` 번호로 연결된다. 코드를 바꾸면 이 문서의 해당 절도 함께 고친다.
 
@@ -111,7 +111,7 @@
 | `ui/compare.html` · `compare.js` | 두 프롬프트 버전의 결과와 골든 샘플을 출처를 가리고 비교(Q87) | `candidate`, `shuffle` | 브라우저 FileReader·Web Crypto |
 | `src-tauri/src/main.rs` | 셸, `app/` 폴더 찾기, 사이드카 실행(`py` → `python` 순서), 종료 처리 | `find_app_dir`, `spawn_server` | tauri 2, tauri-plugin-drag 2 |
 | `defaults/` | 앱 번들 기본값 (`keys.yaml`, `targets.yaml`, `defaults.md`) — 라이브러리에 없으면 복사 | | |
-| `tests/` | 단위·통합 테스트 123개, 고정 자료 `tests/fixtures/` | `test_engine`, `test_v3`, `test_requests`, `test_v33`, `test_local_ai`, `test_skills`, `test_standards`, `test_console`, `test_components`, `test_v310`, `test_embed`, `test_render_web` | |
+| `tests/` | 단위·통합 테스트 125개, 고정 자료 `tests/fixtures/` | `test_engine`, `test_v3`, `test_requests`, `test_v33`, `test_local_ai`, `test_skills`, `test_standards`, `test_console`, `test_components`, `test_v310`, `test_embed`, `test_render_web`, `test_server` | |
 
 ## 5. 데이터 모델
 
@@ -351,7 +351,7 @@ prepare / new_request ──► package ──► (외부 AI) ──► receive_
 |---|---|
 | GET `/api/health` | 버전·pid (UI가 버전 불일치 감지) |
 | GET `/api/graph` | 노드·엣지·이슈·대상·변경·기본값 업데이트·요청·레이아웃·원격 상태 `remote` (버전 보관·Git 동기화 포함) |
-| GET `/api/node/<id>` | 상세 (조립, 버전, 히스토리, 산출물 목록, 추출 값) |
+| GET `/api/node/<id>` | 상세 (조립, 버전, 히스토리, 산출물 목록, 추출 값). 없는 노드는 404 `{error: "노드 없음: <id>", missing: true}`, 규칙 충돌은 409 `{error, conflict}` |
 | GET `/api/package/<id>?target&trim&strip&all&task&gate` | 드롭 패키지 (`gate=1|0`은 이번만 덮어씀, 결과에 `gate`·`set_gate`) |
 | GET `/api/authoring?files=a|b&target&note` | 작성 프롬프트 패키지 |
 | GET `/api/export-command[?node]` | 내보내기 명령 (노드별이면 요청 생성) |
@@ -422,6 +422,7 @@ Codex 읽기 전용 실행(Q85)은 최종 표준 출력의 YAML 코드 블록에
 
 ## 11. UI 구조 (`ui/app.js`)
 
+- 상세 선택(`select`)은 없는 노드(404)에 그래프 새로고침 안내, 규칙 충돌(409)에 원칙 수정 안내, 그 밖의 오류에 재시도 안내를 표시한다.
 - 초기 상세 패널은 콘솔의 `am new principle|set <id> <제목>`과 `am help`로 새 규칙을 만드는 경로를 안내한다. 세트 드롭 영역은 프롬프트 전문을 보려면 상단 `고급`을 켜야 한다고 안내한다(0.16.7).
 - AI 결과 미리보기(`resultHtml`): 스킬 create 행에 승인 주체·붙일 `uses` 노드·출처·라이선스·부속 파일 목록·SKILL.md 원문을 표시한다. `approval: coordinator` 행은 서버의 오류로 체크할 수 없다.
 - 설정 창(`#settings-dialog`, 상단 `설정` 버튼·초록 점 = 연결됨): `openSettings({reason, then})` — 도구 카드(찾음/버전/기본 선택/사용/연결 시험/설치 명령 복사/고급: 직접 경로·실행 인자). `reason`이 있으면 위에 '이 기능은 AI가 필요합니다' 안내와 단계, 연결되면 `계속하기`로 원래 작업을 이어 실행. 진행 표시 `#job-bar`(`runLocal`·`pollJob`·`renderJobs`: 경과 시간, 로그 보기, 취소, 실패 사유).
@@ -452,6 +453,7 @@ python -m unittest discover -s app/tests      # 라이브러리 루트에서
 
 | 파일 | 다루는 것 |
 |---|---|
+| `test_server.py` | 없는 노드 상세 404와 규칙 충돌 409 응답 |
 | `test_engine.py` | 기본값 복사, 다중 상속, 순환, 동의어, 지시문, 결정성, 덜어내기 3단계, 민감도, 변경 감지, index |
 | `test_v3.py` | 우선순위·점검, 미등록·작성, 가져오기, 히스토리, 버전·휴지통·Git, 첫 커밋 뒤 저장소 루트 재인식, 자동 커밋 메시지(분류·이름·이름 변경·출처·확인 시점), 루트 문서("기타")는 자동 커밋 제외·설정 파일은 커밋, 원격 상태·올리기(원격 없음, 앞선 수, 성공, 원격이 앞서면 강제 없이 실패), 기본값 업데이트, fresh |
 | `test_requests.py` | 폴더 요청: 준비, 시트·묶음, 결과 미리보기·적용, 덮어쓰기, 잘못된 plan, 스킬 create·요청 목록·조율자 승인 차단·미리보기 뒤 변경·깨진 참조 차단, `am request` 한 명령(received·결과 한 줄·섞인 원본 → src·적용 왕복, `--src`·`--target`·오류 항목 코드 2, plan 없음·문법 오류·없는 노드·inbox 안 폴더는 요청을 남기지 않음) |

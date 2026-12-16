@@ -1,5 +1,5 @@
 /* Assets Manager UI — 그래프, 상세 패널, 드롭 영역, AI 작성 흐름, 가져오기, 기록과 되돌리기 (기획서 v3) */
-const APP_VERSION = "0.16.9"; // server.py의 APP_VERSION과 같아야 함
+const APP_VERSION = "0.16.10"; // server.py의 APP_VERSION과 같아야 함
 // Tauri 창(exe의 tauri.localhost, 개발 모드의 127.0.0.1:1430 개발 서버)이면 사이드카 8765,
 // 그 밖(서버가 UI를 직접 내주는 브라우저 모드, 어떤 포트든)은 같은 출처
 const API = window.__TAURI__ ? "http://127.0.0.1:8765" : "";
@@ -22,7 +22,11 @@ function toast(msg, action) {
 async function api(path, opts) {
   const r = await fetch(API + path, opts);
   const j = await r.json();
-  if (!r.ok) throw new Error(j.error || r.statusText);
+  if (!r.ok) {
+    const e = new Error(j.error || r.statusText);
+    e.status = r.status;
+    throw e;
+  }
   return j;
 }
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
@@ -250,7 +254,11 @@ async function select(id, keepScroll) {
   let n;
   try { n = await api("/api/node/" + encodeURIComponent(id)); }
   catch (e) {
-    if (id === state.selected) $("#detail").innerHTML = `<div class="empty"><p class="empty-title">조립을 멈췄습니다</p><p>${esc(e.message)}</p><p>어느 원칙의 값을 유지할지 결정하고 해당 원칙을 수정한 뒤 다시 선택하세요.</p></div>`;
+    if (id === state.selected) {
+      const title = e.status === 404 ? "노드를 찾을 수 없습니다" : e.status === 409 ? "조립을 멈췄습니다" : "상세 정보를 불러오지 못했습니다";
+      const hint = e.status === 404 ? "그래프를 새로고침한 뒤 다시 선택하세요." : e.status === 409 ? "어느 원칙의 값을 유지할지 결정하고 해당 원칙을 수정한 뒤 다시 선택하세요." : "잠시 후 다시 선택하세요.";
+      $("#detail").innerHTML = `<div class="empty"><p class="empty-title">${title}</p><p>${esc(e.message)}</p><p>${hint}</p></div>`;
+    }
     return;
   }
   if (id !== state.selected) return;

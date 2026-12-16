@@ -38,7 +38,7 @@ import console  # noqa: E402
 import terminal  # noqa: E402
 from engine import library_signature  # noqa: E402
 
-APP_VERSION = "0.16.9"  # UI(app.js)의 APP_VERSION과 같아야 함
+APP_VERSION = "0.16.10"  # UI(app.js)의 APP_VERSION과 같아야 함
 UI_DIR = os.path.join(APP_DIR, "ui")
 LOCK = threading.Lock()
 STATE: dict = {}
@@ -128,7 +128,12 @@ class Handler(BaseHTTPRequestHandler):
                 g["sig"] = STATE.get("sig")
                 return self._json(g)
             if p.startswith("/api/node/"):
-                return self._json(node_detail(library(), p[len("/api/node/"):]))
+                try:
+                    return self._json(node_detail(library(), p[len("/api/node/"):]))
+                except KeyError as e:
+                    if str(e.args[0]).startswith("노드 없음:"):
+                        return self._json({"error": e.args[0], "missing": True}, 404)
+                    raise
             if p.startswith("/api/package/"):
                 lib = library()
                 nid = p[len("/api/package/"):]
