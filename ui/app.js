@@ -1,5 +1,5 @@
 /* Assets Manager UI — 그래프, 상세 패널, 드롭 영역, AI 작성 흐름, 가져오기, 기록과 되돌리기 (기획서 v3) */
-const APP_VERSION = "0.16.9"; // server.py의 APP_VERSION과 같아야 함
+const APP_VERSION = "0.16.10"; // server.py의 APP_VERSION과 같아야 함
 // Tauri 창(exe의 tauri.localhost, 개발 모드의 127.0.0.1:1430 개발 서버)이면 사이드카 8765,
 // 그 밖(서버가 UI를 직접 내주는 브라우저 모드, 어떤 포트든)은 같은 출처
 const API = window.__TAURI__ ? "http://127.0.0.1:8765" : "";
@@ -62,6 +62,7 @@ function nodeClasses(n) {
 async function loadGraph() {
   const g = await api("/api/graph");
   state.graph = g;
+  renderNodeFind();
   $("#root").textContent = g.root;
   renderIssues(g.issues);
   renderTopbar(g);
@@ -1014,6 +1015,50 @@ async function upgradeDefaults() {
 }
 
 /* ---------------------------------------------------------------- 시작 */
+const nodeFind = $("#node-find");
+const nodeFindList = $("#node-find-list");
+let nodeFindMatches = [], nodeFindIndex = -1;
+function closeNodeFind() {
+  nodeFindList.hidden = true;
+  nodeFind.setAttribute("aria-expanded", "false");
+  nodeFind.removeAttribute("aria-activedescendant");
+  nodeFindIndex = -1;
+}
+function renderNodeFind() {
+  const query = nodeFind.value.trim().toLocaleLowerCase();
+  if (!query || !state.graph) { closeNodeFind(); return; }
+  nodeFindMatches = state.graph.nodes.filter((n) => `${n.label || ""} ${n.id} ${n.type || ""}`.toLocaleLowerCase().includes(query))
+    .sort((a, b) => (a.label || a.id).localeCompare(b.label || b.id) || a.id.localeCompare(b.id)).slice(0, 8);
+  nodeFindIndex = nodeFindMatches.length ? Math.max(0, Math.min(nodeFindIndex, nodeFindMatches.length - 1)) : -1;
+  nodeFindList.innerHTML = nodeFindMatches.length
+    ? nodeFindMatches.map((n, i) => `<button type="button" role="option" id="node-find-option-${i}" aria-selected="${i === nodeFindIndex}" data-id="${esc(n.id)}">${esc(n.label || n.id)}<small>${esc(n.id)} · ${esc(TYPE_LABEL[n.type] || n.type || "노드")}</small></button>`).join("")
+    : `<div class="muted" style="padding:7px 9px">찾은 노드가 없습니다</div>`;
+  nodeFindList.hidden = false;
+  nodeFind.setAttribute("aria-expanded", "true");
+  if (nodeFindIndex >= 0) nodeFind.setAttribute("aria-activedescendant", `node-find-option-${nodeFindIndex}`);
+  else nodeFind.removeAttribute("aria-activedescendant");
+}
+function chooseNodeFind(id) {
+  closeNodeFind(); nodeFind.value = "";
+  select(id);
+}
+nodeFind.addEventListener("input", () => { nodeFindIndex = -1; renderNodeFind(); });
+nodeFind.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeNodeFind(); nodeFind.blur(); return; }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (nodeFindList.hidden) renderNodeFind();
+    if (nodeFindMatches.length) { nodeFindIndex = (nodeFindIndex + (e.key === "ArrowDown" ? 1 : -1) + nodeFindMatches.length) % nodeFindMatches.length; renderNodeFind(); }
+  }
+  if (e.key === "Enter" && !nodeFindList.hidden && nodeFindIndex >= 0) { e.preventDefault(); chooseNodeFind(nodeFindMatches[nodeFindIndex].id); }
+});
+nodeFindList.addEventListener("click", (e) => { const option = e.target.closest("[role=option]"); if (option) chooseNodeFind(option.dataset.id); });
+document.addEventListener("pointerdown", (e) => { if (!e.target.closest(".node-finder")) closeNodeFind(); });
+document.addEventListener("keydown", (e) => {
+  if ((e.ctrlKey && e.key.toLowerCase() === "k") || (e.key === "/" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.target.closest("input, textarea, [contenteditable], dialog"))) {
+    e.preventDefault(); nodeFind.focus(); nodeFind.select(); renderNodeFind();
+  }
+});
 $("#advanced").checked = localGet("advanced") === "1";
 $("#show-ai").checked = localGet("showAi") !== "0";
 $("#show-skills").checked = localGet("showSkills") !== "0";

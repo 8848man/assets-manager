@@ -10,6 +10,11 @@
 <body>
 <header class="top">
   <div class="brand">Assets Manager <span class="root" id="root"></span></div>
+  <div class="node-finder">
+    <label class="sr-only" for="node-find">노드 찾기</label>
+    <input id="node-find" type="search" placeholder="노드 찾기 (Ctrl+K /)" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="node-find-list">
+    <div id="node-find-list" role="listbox" hidden></div>
+  </div>
   <div class="top-actions">
     <button class="banner" id="defaults-btn" hidden title="앱에 새 기본값이 있습니다. 누르면 적용하고 이전 판은 보관합니다."></button>
     <button class="banner result" id="result-btn" hidden></button>

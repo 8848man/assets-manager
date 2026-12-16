@@ -21,10 +21,19 @@ button.primary { background: var(--accent); border-color: var(--accent); color: 
 button.ghost { background: transparent; }
 button.warn { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); }
 button.danger { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
-.top { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .brand { font-weight: 700; letter-spacing: -0.01em; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.node-finder { position: relative; flex: 0 1 260px; min-width: 180px; margin: 0 12px; }
+.node-finder input { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; }
+.node-finder input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+#node-find-list { position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 30; max-height: 320px; overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 8px 24px #0002; }
+#node-find-list[hidden] { display: none; }
+#node-find-list [role="option"] { display: block; width: 100%; text-align: left; border: 0; padding: 7px 9px; }
+#node-find-list [aria-selected="true"] { background: var(--accent-soft); }
+#node-find-list small { display: block; color: var(--muted); font: 11px var(--mono); }
 .root { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 8px; font-family: var(--mono); }
-.top-actions { display: flex; gap: 10px; align-items: center; }
+.top-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .toggle { display: flex; gap: 6px; align-items: center; color: var(--muted); cursor: pointer; }
 .banner { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); font-weight: 600; }
 .layout { flex: 1; display: grid; grid-template-columns: 3fr 2fr; min-height: 0; }
