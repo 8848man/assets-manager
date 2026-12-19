@@ -107,6 +107,17 @@ class ConsoleTests(unittest.TestCase):
         self.am("undo")
         self.assertFalse(os.path.exists(os.path.join(self.d, "sets/memo.md")))
 
+    def test_dialog_command_sequence_creates_rules_and_sets_parent(self):
+        """화면의 만들기 대화상자가 보내는 new → inherit 명령 경로."""
+        self.assertEqual(self.am('am new principle clear "쉬운 설명"')["code"], 0)
+        self.assertEqual(self.am('am new set guide "안내 세트"')["code"], 0)
+        inherited = self.am("am inherit guide blog")
+        self.assertEqual(inherited["code"], 0, inherited["output"])
+        lib = Library(self.d)
+        self.assertEqual(lib.nodes["clear"]["title"], "쉬운 설명")
+        self.assertEqual(lib.nodes["guide"]["title"], "안내 세트")
+        self.assertEqual(lib.nodes["guide"]["inherits"], ["blog"])
+
     def test_show_ls_errors(self):
         out = self.am("show sub")["output"]
         self.assertIn("_defaults → global → blog → sub", out)

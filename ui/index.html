@@ -39,6 +39,10 @@
 <main class="layout">
   <section class="graph-pane">
     <div id="graph"></div>
+    <div class="graph-create" aria-label="규칙 만들기">
+      <button id="new-principle" type="button">+ 원칙</button>
+      <button id="new-set" type="button">+ 세트</button>
+    </div>
     <div class="legend">
       <span><i class="ln solid"></i>AI에게 전달됨</span>
       <span><i class="ln dashed"></i>참고 정보 (전달 안 됨)</span>
@@ -55,10 +59,21 @@
   <aside class="detail" id="detail">
     <div class="empty">
       <p class="empty-title">노드를 선택하세요</p>
-      <p>규칙 노드(사각형)를 고르면 최종 규칙과 드롭 영역이 열립니다.<br>새 규칙은 상단 콘솔에서 <code>am new principle|set &lt;id&gt; &lt;제목&gt;</code>으로 만듭니다. 명령 목록은 <code>am help</code>로 볼 수 있습니다.<br>점선 원은 아직 등록되지 않은 파일입니다. 고르면 AI로 등록할 수 있습니다.<br>파일이나 zip을 이 창에 끌어다 놓으면 라이브러리에 추가됩니다.</p>
+      <p>규칙 노드(사각형)를 고르면 최종 규칙과 드롭 영역이 열립니다.<br>새 원칙과 세트는 그래프 왼쪽 위의 버튼으로 만듭니다.<br>점선 원은 아직 등록되지 않은 파일입니다. 고르면 AI로 등록할 수 있습니다.<br>파일이나 zip을 이 창에 끌어다 놓으면 라이브러리에 추가됩니다.</p>
     </div>
   </aside>
 </main>
+<dialog id="new-rule-dialog">
+  <form id="new-rule-form">
+    <div class="dlg-head"><h2 id="new-rule-heading">규칙 만들기</h2><button class="ghost" type="button" data-close>닫기</button></div>
+    <p class="muted" id="new-rule-help"></p>
+    <label class="new-rule-field">ID <input id="new-rule-id" required autocomplete="off" placeholder="예: blog-style"></label>
+    <label class="new-rule-field">제목 <input id="new-rule-title" required autocomplete="off" placeholder="예: 블로그 스타일"></label>
+    <label class="new-rule-field" id="new-rule-parent-field">상속할 부모 <select id="new-rule-parent"></select></label>
+    <p id="new-rule-error" class="danger-text" role="alert" hidden></p>
+    <div class="dlg-foot"><button class="primary" id="new-rule-submit" type="submit">만들기</button></div>
+  </form>
+</dialog>
 <section id="console-panel" hidden>
   <div class="con-resize" id="con-resize" title="끌어서 높이 조절"></div>
   <div class="con-tabs" id="con-tabs">
