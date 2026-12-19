@@ -1,6 +1,6 @@
 # Assets Manager — 소프트웨어 설계 문서 (SDD)
 
-앱 버전 0.16.10 · 기획서 v3.3(+14A~14N) 기준 · 2026-12-16
+앱 버전 0.16.11 · 기획서 v3.3(+14A~14N) 기준 · 2026-12-19
 
 > 이 문서는 **구현의 지도**다. "왜 이렇게 정했나"는 기획서(`../../assets_manager_기획서_v3.3.md`)에 있고, 결정마다 `Qnn` 번호로 연결된다. 코드를 바꾸면 이 문서의 해당 절도 함께 고친다.
 
@@ -111,7 +111,7 @@
 | `ui/compare.html` · `compare.js` | 두 프롬프트 버전의 결과와 골든 샘플을 출처를 가리고 비교(Q87) | `candidate`, `shuffle` | 브라우저 FileReader·Web Crypto |
 | `src-tauri/src/main.rs` | 셸, `app/` 폴더 찾기, 사이드카 실행(`py` → `python` 순서), 종료 처리 | `find_app_dir`, `spawn_server` | tauri 2, tauri-plugin-drag 2 |
 | `defaults/` | 앱 번들 기본값 (`keys.yaml`, `targets.yaml`, `defaults.md`) — 라이브러리에 없으면 복사 | | |
-| `tests/` | 단위·통합 테스트 123개, 고정 자료 `tests/fixtures/` | `test_engine`, `test_v3`, `test_requests`, `test_v33`, `test_local_ai`, `test_skills`, `test_standards`, `test_console`, `test_components`, `test_v310`, `test_embed`, `test_render_web` | |
+| `tests/` | 단위·통합 테스트 124개, 고정 자료 `tests/fixtures/` | `test_engine`, `test_v3`, `test_requests`, `test_v33`, `test_local_ai`, `test_skills`, `test_standards`, `test_console`, `test_components`, `test_v310`, `test_embed`, `test_render_web` | |
 
 ## 5. 데이터 모델
 
@@ -423,7 +423,7 @@ Codex 읽기 전용 실행(Q85)은 최종 표준 출력의 YAML 코드 블록에
 ## 11. UI 구조 (`ui/app.js`)
 
 - 상단 노드 찾기(`#node-find`, combobox/listbox): `Ctrl+K` 또는 입력 칸 밖의 `/`로 초점을 옮긴다. 입력할 때 `state.graph.nodes`의 제목·ID·종류를 클라이언트에서 거르고 최대 8개를 보여 준다. 방향키·Enter 또는 클릭으로 고르면 `select(id)`가 상세를 연다. Escape와 바깥 클릭은 목록을 닫는다. 그래프를 다시 읽으면 열린 검색 결과도 갱신한다. 검색 API는 호출하지 않는다.
-- 초기 상세 패널은 콘솔의 `am new principle|set <id> <제목>`과 `am help`로 새 규칙을 만드는 경로를 안내한다. 세트 드롭 영역은 프롬프트 전문을 보려면 상단 `고급`을 켜야 한다고 안내한다(0.16.7).
+- 그래프 왼쪽 위의 `+ 원칙`·`+ 세트`는 `#new-rule-dialog`를 연다(버튼 위치: 사람 결정 2026-12-19). ID·제목을 입력하고, 세트는 선택적으로 부모 세트를 고른다. 화면은 기존 `POST /api/console`에 `am new`를 보내고 부모가 선택되면 `am inherit`를 이어 보낸다. 성공하면 그래프를 다시 읽고 새 노드를 선택하며, 오류는 대화상자에 보인다. 초기 상세 패널도 이 버튼을 안내한다. 세트 드롭 영역은 프롬프트 전문을 보려면 상단 `고급`을 켜야 한다고 안내한다(0.16.7).
 - AI 결과 미리보기(`resultHtml`): 스킬 create 행에 승인 주체·붙일 `uses` 노드·출처·라이선스·부속 파일 목록·SKILL.md 원문을 표시한다. `approval: coordinator` 행은 서버의 오류로 체크할 수 없다.
 - 설정 창(`#settings-dialog`, 상단 `설정` 버튼·초록 점 = 연결됨): `openSettings({reason, then})` — 도구 카드(찾음/버전/기본 선택/사용/연결 시험/설치 명령 복사/고급: 직접 경로·실행 인자). `reason`이 있으면 위에 '이 기능은 AI가 필요합니다' 안내와 단계, 연결되면 `계속하기`로 원래 작업을 이어 실행. 진행 표시 `#job-bar`(`runLocal`·`pollJob`·`renderJobs`: 경과 시간, 로그 보기, 취소, 실패 사유).
 - 설정 창의 뜻 검색 칸(v3.11, `loadEmbedBox`, `#embed-box`): 켜짐/꺼짐, 모델·패키지·색인 조각 수, `내려받고 켜기`/`켜기`·`끄기`·`다시 색인`. 작업 중에는 창이 열려 있고 보일 때만 1.5초마다 상태를 다시 읽는다.
@@ -463,7 +463,7 @@ python -m unittest discover -s app/tests      # 라이브러리 루트에서
 | `test_components.py` | 구성 요소(이미지가 아닌 키 `palette`로): 메타 정리·경고, 원본 + 요소 첨부 렌더·파일 생성, 결정성(같은 PNG·프롬프트), 이미지 키는 요소 없이 원본만, `ref:<id>#<요소>`·없는 요소 오류, 덜어내기(요소 먼저 글로), 요소 없으면 프롬프트 그대로, 요청 왕복(격자·붙여넣기·상자 수정·반영·다른 필드 보존), 기존 요소 바꾸기 기본 꺼짐·에이전트 경로, zip → `case: components`, 사람 수정 저장, 스킬 내보내기에 요소 포함 |
 | `test_v310.py` | 이미지 키(Q82-A): 규칙 단락·spec·ref check·우선순위 문장 없음, ImageGen판(chatgpt_web)·요청서판(claude_desktop·codex), 차트·도식 참조와 SVG·코드 금지, 비슷한 원본 양방향·중복·원본 없는 것 제외, 원본 없음 경고, 덜어내기(비슷한 원본 먼저, 글·시트 변환 없음), 이미지 키 없으면 단락 없음, 옛 기본값 대비·사용자 `image: true` 키, 결정성 |
 | `test_embed.py` | 뜻 검색(가짜 인코더): 꺼져 있으면 키워드 검색 그대로·인코더 안 부름, 켜면 낱말이 안 겹쳐도 뜻으로 찾고 관계없는 것은 뺌·결정성, 벡터 캐시·바뀐 조각만 다시 계산·`index`의 정리, 참고 예시에 반영, 인코더 오류 시 키워드로, 모델 없으면 켜도 키워드 |
-| `test_console.py` | `am` set·unset·undo(본문 보존), 명령 전 변경과 명령 변경을 따로 커밋(출처·이름), use·inherit·순환 거부, new·rename·기록의 actor, 오류, 명령줄 연결(`cli.py set`·`standard`), 파일 서명, `.claude/settings.json` 합치기(사용자 항목 유지·깨진 JSON 보존), `am` 실행 파일, POSIX pty 세션(환경·한글 입출력·1개 제한·종료) |
+| `test_console.py` | `am` set·unset·undo(본문 보존), 명령 전 변경과 명령 변경을 따로 커밋(출처·이름), use·inherit·순환 거부, new·rename·기록의 actor, 화면 대화상자의 new→inherit 명령 순서, 오류, 명령줄 연결(`cli.py set`·`standard`), 파일 서명, `.claude/settings.json` 합치기(사용자 항목 유지·깨진 JSON 보존), `am` 실행 파일, POSIX pty 세션(환경·한글 입출력·1개 제한·종료) |
 | `test_render_web.py` | Chromium 렌더링은 기본 꺼짐이고 설정에서 켜고 끌 수 있음, Playwright 버전과 맞는 Chromium이 없으면 준비 안 됨 + 다시 받으라는 `reason`, 실행 성공은 기억(headless로 한 번만 띄움), 꺼져 있으면 HTML 추출이 브라우저를 띄우지 않음 (선택형 Playwright 패키지 없이도 브라우저와 import를 모의) |
 
 UI는 자동 테스트가 없다. 변경 후 브라우저 모드(`start.bat browser`)로 확인한다.

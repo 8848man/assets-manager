@@ -39,6 +39,11 @@ button.danger { background: var(--danger-soft); border-color: var(--danger); col
 .layout { flex: 1; display: grid; grid-template-columns: 3fr 2fr; min-height: 0; }
 .graph-pane { position: relative; border-right: 1px solid var(--line); min-height: 0; }
 #graph { position: absolute; inset: 0; }
+.graph-create { position: absolute; top: 12px; left: 12px; z-index: 2; display: flex; gap: 6px; }
+.graph-create button { background: var(--panel); box-shadow: 0 2px 8px #0002; }
+.new-rule-field { display: flex; flex-direction: column; gap: 4px; margin: 12px 0; font-weight: 600; }
+.new-rule-field[hidden] { display: none; }
+.new-rule-field input, .new-rule-field select { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; font-weight: 400; }
 .legend { position: absolute; left: 12px; bottom: 12px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); background: color-mix(in srgb, var(--panel) 90%, transparent); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
 .legend span { display: flex; align-items: center; gap: 6px; }
 .ln { display: inline-block; width: 22px; border-top: 2px solid var(--ink); }

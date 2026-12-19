@@ -1,5 +1,5 @@
 /* Assets Manager UI — 그래프, 상세 패널, 드롭 영역, AI 작성 흐름, 가져오기, 기록과 되돌리기 (기획서 v3) */
-const APP_VERSION = "0.16.10"; // server.py의 APP_VERSION과 같아야 함
+const APP_VERSION = "0.16.11"; // server.py의 APP_VERSION과 같아야 함
 // Tauri 창(exe의 tauri.localhost, 개발 모드의 127.0.0.1:1430 개발 서버)이면 사이드카 8765,
 // 그 밖(서버가 UI를 직접 내주는 브라우저 모드, 어떤 포트든)은 같은 출처
 const API = window.__TAURI__ ? "http://127.0.0.1:8765" : "";
@@ -241,7 +241,7 @@ async function pushLibrary() {
 }
 
 /* ---------------------------------------------------------------- 상세 패널 */
-const emptyHtml = () => `<div class="empty"><p class="empty-title">노드를 선택하세요</p><p>규칙 노드(사각형)를 고르면 최종 규칙과 드롭 영역이 열립니다.<br>새 규칙은 상단 콘솔에서 <code>am new principle|set &lt;id&gt; &lt;제목&gt;</code>으로 만듭니다. 명령 목록은 <code>am help</code>로 볼 수 있습니다.<br>점선 원은 아직 등록되지 않은 파일입니다. 고르면 AI로 등록할 수 있습니다.<br>파일이나 zip을 이 창에 끌어다 놓으면 라이브러리에 추가됩니다.</p></div>`;
+const emptyHtml = () => `<div class="empty"><p class="empty-title">노드를 선택하세요</p><p>규칙 노드(사각형)를 고르면 최종 규칙과 드롭 영역이 열립니다.<br>새 원칙과 세트는 그래프 왼쪽 위의 버튼으로 만듭니다.<br>점선 원은 아직 등록되지 않은 파일입니다. 고르면 AI로 등록할 수 있습니다.<br>파일이나 zip을 이 창에 끌어다 놓으면 라이브러리에 추가됩니다.</p></div>`;
 
 async function select(id, keepScroll) {
   if (!keepScroll && state.selected !== id) $("#detail").scrollTop = 0;
@@ -1077,6 +1077,50 @@ $("#outcome-ok").addEventListener("click", () => confirmOutcome());
 $("#tidy-close").addEventListener("click", () => $("#tidy-dialog").close());
 $("#outcome-cancel").addEventListener("click", () => cancelOutcome());
 $("#export-btn").addEventListener("click", () => copyExport(null));
+let newRuleKind = "principle";
+function openNewRule(kind) {
+  newRuleKind = kind;
+  const label = kind === "set" ? "세트" : "원칙";
+  $("#new-rule-heading").textContent = `새 ${label} 만들기`;
+  $("#new-rule-help").textContent = kind === "set" ? "세트는 기본적으로 global을 상속합니다. 다른 부모 세트를 고를 수 있습니다." : "원칙은 세트에 붙여 쓰는 규칙 부품입니다.";
+  $("#new-rule-form").reset();
+  $("#new-rule-error").hidden = true;
+  $("#new-rule-parent-field").hidden = kind !== "set";
+  const parents = (state.graph?.nodes || []).filter((n) => n.type === "rule" && n.kind === "set" && n.id !== "global").sort((a, b) => a.label.localeCompare(b.label, "ko"));
+  $("#new-rule-parent").innerHTML = `<option value="">기본 (global)</option>` + parents.map((n) => `<option value="${esc(n.id)}">${esc(n.label)} (${esc(n.id)})</option>`).join("");
+  $("#new-rule-dialog").showModal();
+  $("#new-rule-id").focus();
+}
+function consoleQuote(value) { return `"${value.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`; }
+async function createRule(ev) {
+  ev.preventDefault();
+  const id = $("#new-rule-id").value.trim(), title = $("#new-rule-title").value.trim();
+  const error = $("#new-rule-error"), submit = $("#new-rule-submit");
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(id) || !title) { error.textContent = "ID는 영문 소문자·숫자·하이픈·밑줄로, 제목은 비우지 않고 입력하세요."; error.hidden = false; return; }
+  if (state.graph?.nodes.some((n) => n.id === id)) { error.textContent = `이미 있는 ID입니다: ${id}`; error.hidden = false; return; }
+  submit.disabled = true; error.hidden = true;
+  try {
+    const created = await post("/api/console", { line: `am new ${newRuleKind} ${id} ${consoleQuote(title)}` });
+    if (created.code) throw new Error(created.output.trim());
+  } catch (e) {
+    error.textContent = e.message; error.hidden = false; submit.disabled = false; return;
+  }
+  let inheritError = null;
+  const parent = newRuleKind === "set" ? $("#new-rule-parent").value : "";
+  if (parent) {
+    try {
+      const inherited = await post("/api/console", { line: `am inherit ${id} ${parent}` });
+      if (inherited.code) throw new Error(inherited.output.trim());
+    } catch (e) { inheritError = e.message; }
+  }
+  $("#new-rule-dialog").close(); submit.disabled = false;
+  try { await loadGraph(); await select(id); }
+  catch (e) { toast(`노드를 만들었지만 화면을 다시 읽지 못했습니다: ${e.message}`); return; }
+  toast(inheritError ? `노드는 만들었지만 상속을 설정하지 못했습니다: ${inheritError}` : `${newRuleKind === "set" ? "세트" : "원칙"}를 만들었습니다`);
+}
+$("#new-principle").addEventListener("click", () => openNewRule("principle"));
+$("#new-set").addEventListener("click", () => openNewRule("set"));
+$("#new-rule-form").addEventListener("submit", createRule);
 $("#mcp-btn").addEventListener("click", () => openMcp());
 $("#settings-btn").addEventListener("click", () => openSettings());
 $("#show-outcome").checked = outcomeOn();
